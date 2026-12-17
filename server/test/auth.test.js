@@ -96,3 +96,35 @@ test("Google binds by subject, verifies audience and rejects email collisions", 
   payload.sub = "different";
   await login().expect(409);
 });
+
+test("legacy migration preserves IDs and prevents credential replacement", async () => {
+  const { spawnSync } = await import("node:child_process");
+  const legacy = mongoose.connection.useDb("legacy");
+  const users = legacy.collection("users");
+  await users.createIndex({ clerkid: 1 }, { unique: true });
+  const { insertedId } = await users.insertOne({
+    email: "Old@Example.com",
+    username: "old",
+    clerkid: "old-user",
+  });
+  const env = { ...process.env, MONGODB_URL: db.getUri("legacy") };
+  const run = (args = []) =>
+    spawnSync(process.execPath, ["scripts/migrate-users.js", ...args], {
+      env,
+      encoding: "utf8",
+      input: credentials.password,
+    });
+  const migration = run();
+  assert.equal(migration.status, 0, migration.stderr);
+  const email = "old@example.com";
+  const first = run([email]);
+  assert.equal(first.status, 0, first.stderr);
+  const user = await users.findOne({ _id: insertedId });
+  assert.equal(user.email, email);
+  assert.ok(user.passwordHash && user.passwordHash !== credentials.password);
+  assert.notEqual(run([email]).status, 0);
+  await users.insertMany([
+    { email: "a@example.com", username: "a" },
+    { email: "b@example.com", username: "b" },
+  ]);
+});

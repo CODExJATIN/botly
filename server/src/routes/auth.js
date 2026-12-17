@@ -70,12 +70,9 @@ const normalize = (value) =>
 const validEmail = (email) =>
   email.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
 const conflict = (res) =>
-  res
-    .status(409)
-    .json({
-      message:
-        "Unable to register this email. Try your original sign-in method.",
-    });
+  res.status(409).json({
+    message: "Unable to register this email. Try your original sign-in method.",
+  });
 async function register(res, email, credentials) {
   if (!validEmail(email))
     return res.status(400).json({ message: "Enter a valid email." });
@@ -91,7 +88,9 @@ async function register(res, email, credentials) {
 }
 
 export const auth = express.Router();
-auth.get("/config", (req, res) => res.json({ googleClientId: process.env.GOOGLE_CLIENT_ID || null }));
+auth.get("/config", (req, res) =>
+  res.json({ googleClientId: process.env.GOOGLE_CLIENT_ID || null }),
+);
 auth.use(express.json({ limit: "12kb" }));
 auth.get("/session", requireSession, (req, res) =>
   res.json({ user: profile(req.user) }),
