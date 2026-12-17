@@ -1,5 +1,10 @@
 import { cpus, totalmem } from "node:os";
-import { qdrant, scoped, hash } from "../dist/infrastructure/vectors.js";
+import {
+  qdrant,
+  scoped,
+  hash,
+  searchBreadth,
+} from "../dist/infrastructure/vectors.js";
 import { redisConnection } from "../dist/infrastructure/connections.js";
 import { createRetriever } from "../dist/modules/rag/index.js";
 const env = process.env;
@@ -32,13 +37,14 @@ const stats = {
   memory: totalmem(),
   images: env.IMAGES,
   limits: env.LIMITS,
-  ef: 256,
+  ef: searchBreadth,
   valueBytes: 256,
   ttl: 300,
   errors: 0,
   timeouts: 0,
   foreign: 0,
 };
+const samples = [];
 const durations = { search: [], get: [], set: [] };
 let matches = 0;
 async function time(name, record, fn) {
@@ -69,31 +75,28 @@ try {
     for (let j = 0; j < rows.length; j += 64)
       await store.upsert(
         s,
-        rows
-          .slice(j, j + 64)
-          .map((x) => ({
-            payload: {
-              ...s,
-              chunkId: "0",
-              sourceId: x.id,
-              sourceType: "faq",
-              title: x.input,
-              content: x.output,
-              contentHash: hash(x.output),
-              createdAt: new Date().toISOString(),
-            },
-            vector: x.embedding,
-          })),
+        rows.slice(j, j + 64).map((x) => ({
+          payload: {
+            ...s,
+            chunkId: "0",
+            sourceId: x.id,
+            sourceType: "faq",
+            title: x.input,
+            content: x.output,
+            contentHash: hash(x.output),
+            createdAt: new Date().toISOString(),
+          },
+          vector: x.embedding,
+        })),
       );
     if ((await store.count(s)) !== rows.length) throw Error("count");
     const queries = Array.from({ length: 15 }, () => vector());
     const expected = await Promise.all(
       queries.map((embedding) => exact.search({ ...s, embedding, limit: 5 })),
     );
-    globalThis.samples ??= [];
-    globalThis.samples.push({ s, queries, expected });
+    samples.push({ s, queries, expected });
   }
-  for (const { s, queries, expected } of globalThis.samples) {
+  for (const { s, queries, expected } of samples) {
     const store = scoped(db, s);
     for (const [j, v] of queries.entries()) {
       const measure = j >= 5;

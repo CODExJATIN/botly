@@ -77,6 +77,7 @@ function filter(f: Filter) {
     must: Object.entries(f).map(([key, value]) => ({ key, match: { value } })),
   };
 }
+export const searchBreadth = 2048;
 const indexKeys = [...fields, "sourceId"];
 export function qdrant(config: Settings) {
   const client = new QdrantClient({
@@ -151,7 +152,7 @@ export function qdrant(config: Settings) {
             query: v,
             limit,
             with_payload: true,
-            params: { hnsw_ef: 256 },
+            params: { hnsw_ef: searchBreadth },
             timeout: 2,
           }),
         2000,
