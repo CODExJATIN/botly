@@ -415,9 +415,7 @@ it("renews a live lease, serializes imports and fences cancellation", async () =
   const first = (
     await call("post", sibling._id, sourcePath).send(rows).expect(202)
   ).body.jobId;
-  const second = (
-    await call("post", sibling._id, sourcePath).send(rows).expect(202)
-  ).body.jobId;
+  let second;
   let release;
   const gate = new Promise((resolve) => {
     release = resolve;
@@ -432,6 +430,9 @@ it("renews a live lease, serializes imports and fences cancellation", async () =
     await expect
       .poll(async () => (await read(first)).status, { timeout: 6000 })
       .toBe("processing");
+    second = (
+      await call("post", sibling._id, sourcePath).send(rows).expect(202)
+    ).body.jobId;
     const lease = (await read(first)).leaseUntil;
     await expect
       .poll(async () => +(await read(first)).leaseUntil, { timeout: 6500 })
@@ -514,4 +515,107 @@ it("measures question-plus-answer retrieval against the labeled Phase 1 benchmar
     JSON.stringify(report, null, 2) + "\n",
   );
   expect(candidateHits / count).toBeGreaterThanOrEqual(0.9);
+}, 60000);
+
+import { setTimeout as pause } from "node:timers/promises";
+import { spawn } from "node:child_process";
+import { once } from "node:events";
+it("benchmarks chat during a concurrent CPU ingestion workload", async () => {
+  await close?.();
+  close = undefined;
+  const worker = spawn(process.execPath, ["dist/ingestion-worker.js"], {
+    env: {
+      ...process.env,
+      MONGODB_URL: mongo.getUri(),
+      INGESTION_V2_ENABLED: "true",
+      INGESTION_WORKER_ENABLED: "true",
+      REDIS_QUEUE_ENABLED: "true",
+      QDRANT_ENABLED: "true",
+      REDIS_QUEUE_URL: env.REDIS_QUEUE_URL,
+      QDRANT_URL: env.QDRANT_URL,
+      QDRANT_API_KEY: env.QDRANT_API_KEY,
+      QDRANT_COLLECTION: env.QDRANT_COLLECTION,
+      INGESTION_BLOB_DIR: folder,
+    },
+    stdio: ["ignore", "ignore", "ignore"],
+  });
+  const exited = once(worker, "exit");
+  try {
+    const chatApp = request(
+      createApp(
+        {
+          encoder,
+          generator: () => ({
+            generate: async () => {
+              await pause(100);
+              return { text: "Controlled reply", model: "fixture" };
+            },
+          }),
+        },
+        () => {},
+      ),
+    );
+    const chat = async () => {
+      const start = performance.now();
+      await chatApp
+        .post("/bot-api/botResponse")
+        .set("apikey", bot.apikey)
+        .send({ userMessage: "Existing question" })
+        .expect(201);
+      return performance.now() - start;
+    };
+    const n = 20;
+    for (let i = 0; i < 3; i++) await chat();
+    const measure = async () => {
+      const samples = [];
+      for (let i = 0; i < n; i++) samples.push(await chat());
+      return samples.sort((a, b) => a - b)[Math.ceil(0.95 * n) - 1];
+    };
+    const idle = await measure();
+    const entries = Array.from({ length: 1500 }, (_, i) => ({
+      input: "Which bay is assigned to pickup " + i + "?",
+      output:
+        "Collect package " +
+        i +
+        " from loading station " +
+        (i + 100) +
+        " near the reception entrance.",
+    }));
+    const upload = await call("post", sibling._id, sourcePath)
+      .attach("file", Buffer.from(JSON.stringify(entries)), "chat-load.json")
+      .expect(202);
+    const read = () => store().jobs.findOne({ jobId: upload.body.jobId });
+    await expect
+      .poll(async () => (await read()).processedChunks, { timeout: 12000 })
+      .toBeGreaterThan(0);
+    const loaded = await measure();
+    expect(["processing", "verifying"]).toContain((await read()).status);
+    await expect
+      .poll(async () => (await read()).status, { timeout: 30000 })
+      .toBe("completed");
+    const report = {
+      samplesPerScenario: n,
+      concurrency: 1,
+      generationMs: 100,
+      idleP95: idle,
+      loadedP95: loaded,
+      regression: loaded / idle - 1,
+    };
+    await writeFile(
+      "benchmarks/reports/ingestion-chat.json",
+      JSON.stringify(report, null, 2) + "\n",
+    );
+    expect(report.regression).toBeLessThanOrEqual(0.15);
+  } finally {
+    const stopStarted = performance.now();
+    worker.kill("SIGTERM");
+    const timer = setTimeout(() => worker.kill("SIGKILL"), 19000);
+    try {
+      const [code] = await exited;
+      expect(code).toBe(0);
+      expect(performance.now() - stopStarted).toBeLessThan(20000);
+    } finally {
+      clearTimeout(timer);
+    }
+  }
 }, 60000);

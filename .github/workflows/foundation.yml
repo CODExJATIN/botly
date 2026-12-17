@@ -67,6 +67,9 @@ jobs:
           test -s benchmarks/reports/network.json
           test -s benchmarks/reports/ingestion.json
           test -s benchmarks/reports/ingestion-ui.json
+          test -s benchmarks/reports/ingestion-recovery.json
+          test -s benchmarks/reports/ingestion-retrieval.json
+          test -s benchmarks/reports/ingestion-chat.json
       - uses: actions/upload-artifact@v4
         if: always()
         with:
