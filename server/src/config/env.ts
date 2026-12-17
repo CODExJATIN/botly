@@ -64,7 +64,7 @@ export function settings(input: NodeJS.ProcessEnv) {
   if (!result.success)
     throw Error(
       "Invalid configuration fields: " +
-        result.error.issues.map((i) => i.path.join(".")).join(", "),
+        result.error.issues.map((i) => i.path[0]).join(", "),
     );
   return result.data;
 }
