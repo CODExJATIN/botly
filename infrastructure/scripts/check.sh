@@ -1,0 +1,66 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+report=server/benchmarks/reports
+mkdir -p "$report"
+dc(){ docker compose "$@"; }
+infrastructure/scripts/bootstrap.sh
+dc --profile monitoring config -q
+dc -f compose.yaml -f compose.dev.yaml config -q
+dc -f compose.yaml -f compose.prod.yaml config -q
+dc pull mongo queue cache qdrant
+dc up -d --no-build --wait --wait-timeout 30 || { dc logs api | grep -E "Invalid configuration fields|initialization failed|Could not bind" || true; exit 1; }
+trap 'dc down -v' EXIT
+set -a
+source .env
+set +a
+url=http://127.0.0.1:8001
+probe(){
+ curl -fsS -H "Authorization: Bearer $OPERATOR_TOKEN" "$url/health/dependencies" | jq -e ".services.$1.ok == $2" >/dev/null
+}
+wait_for(){
+ local start=$SECONDS
+ until probe "$1" "$2"; do
+   if ((SECONDS-start>=30)); then return 1; fi
+   sleep 1
+ done
+ echo "$1 healthy=$2 after $((SECONDS-start)) seconds"
+}
+for service in mongo cache queue qdrant; do
+ wait_for "$service" true
+ dc stop -t 5 "$service"
+ wait_for "$service" false
+ curl -fsS "$url/health/live"
+ if [[ $service == mongo ]]; then
+   test "$(curl -so /dev/null -w '%{http_code}' "$url/health/ready")" = 503
+ else
+   curl -fsS "$url/health/ready"
+ fi
+ dc start "$service"
+ wait_for "$service" true
+done
+dc exec -T mongo sh -ec 'mongosh --quiet -u botly -p "$MONGO_INITDB_ROOT_PASSWORD" --authenticationDatabase admin botly --eval "db.drill.insertOne({fixture:1})"'
+dc exec -T queue redis-cli set drill pending
+dc exec -T api node --input-type=module <<'JS'
+import {qdrant,scoped,hash} from "./dist/infrastructure/vectors.js"
+import {env} from "./dist/config/env.js"
+const s={tenantId:"t",botId:"b",knowledgeVersion:1,embeddingVersion:"minilm-v1"}
+const db=scoped(qdrant(env),s)
+await db.init()
+await db.upsert(s,{vector:Array(384).fill(1),payload:{...s,sourceId:"source",chunkId:"0",sourceType:"faq",content:"test",title:"test",contentHash:hash("test"),createdAt:new Date().toISOString()}})
+JS
+export BACKUP_DIR="$(mktemp -d)"
+export BACKUP_KEY_FILE="$(mktemp)"
+openssl rand -hex 32 > "$BACKUP_KEY_FILE"
+recovery=infrastructure/scripts/recovery.sh
+"$recovery" backup
+"$recovery" restore "$BACKUP_DIR"/*.gpg
+head -c 100 "$BACKUP_DIR"/*.gpg > "$BACKUP_DIR/truncated"
+if "$recovery" verify "$BACKUP_DIR/truncated"; then exit 1; fi
+echo "Recovery verified on $GITHUB_SHA" > "$report/recovery.txt"
+dc exec -T -e SHA="$GITHUB_SHA" -e SCALE="$SCALE" -e IMAGES="$(dc config --images | sort -u | xargs)" -e LIMITS="api 2 cores 1536MiB, qdrant 2 cores 2GiB, cache 0.5 cores 384MiB" api node --input-type=module < <(sed 's|../dist/|./dist/|g' server/benchmarks/infrastructure.mjs) > "$report/network.json"
+jq -e '.errors==0 and .search.samples==100' "$report/network.json"
+{ echo '# Network benchmark'; echo '~~~json'; cat "$report/network.json"; echo '~~~'; } > "$report/network.md"
+dc logs > "$BACKUP_DIR/logs"
+docker save botly:foundation > "$BACKUP_DIR/image"
+if grep -aFrq -f <(grep -E 'PASSWORD|SECRET|TOKEN|API_KEY' .env | cut -d= -f2) client/.next/static "$BACKUP_DIR/logs" "$BACKUP_DIR/image" "$report" server/coverage; then echo "Credential canary detected"; exit 1; fi

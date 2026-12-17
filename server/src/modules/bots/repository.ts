@@ -1,7 +1,11 @@
+import { AppError } from "../../shared/errors.js";
 import mongoose from "mongoose";
 
 const botSchema = new mongoose.Schema(
   {
+    configVersion: { type: Number, default: 0 },
+    knowledgeVersion: { type: Number, default: 0 },
+    verifiedIndex: String,
     ownerid: {
       type: mongoose.Schema.Types.ObjectId,
       ref: "User",
@@ -81,7 +85,10 @@ const botSchema = new mongoose.Schema(
 
 export const Bot = mongoose.model("Bot", botSchema);
 
-type ChatBot = {
+export type ChatBot = {
+  configVersion?: number;
+  knowledgeVersion?: number;
+  verifiedIndex?: string;
   _id: mongoose.Types.ObjectId;
   ownerid: mongoose.Types.ObjectId;
   model: string;
@@ -94,7 +101,22 @@ type ChatBot = {
   }[];
 };
 export const bots = {
-  byKey: (apikey: string) => Bot.findOne({ apikey }).lean<ChatBot>(),
+  byKey: (apikey: string, cached = false) =>
+    Bot.findOne({ apikey })
+      .select(cached ? "-model" : "")
+      .lean<ChatBot>(),
+  model: async (apikey: string, bot: ChatBot) => {
+    const match = await Bot.findOne({
+      _id: bot._id,
+      ownerid: bot.ownerid,
+      apikey,
+      configVersion: bot.configVersion ?? { $exists: false },
+    })
+      .select("model")
+      .lean();
+    if (!match) throw new AppError("BOT_NOT_FOUND");
+    return match.model;
+  },
   allowsOrigin: (websiteurl: string) => Bot.exists({ websiteurl }),
   owns: (ownerid: string, apikey: string) => Bot.exists({ ownerid, apikey }),
   list: (ownerid: string) =>
@@ -103,12 +125,16 @@ export const bots = {
   update: (ownerid: string, apikey: string, fields: Record<string, unknown>) =>
     Bot.findOneAndUpdate(
       { ownerid, apikey },
-      { $set: fields },
+      { $set: fields, $inc: { configVersion: 1 } },
       { returnDocument: "after", runValidators: true },
     ),
   append: (ownerid: string, apikey: string, rows: unknown[]) =>
     Bot.updateOne(
       { ownerid, apikey },
-      { $push: { websitecontext: { $each: rows } } },
+      {
+        $inc: { knowledgeVersion: 1 },
+        $unset: { verifiedIndex: 1 },
+        $push: { websitecontext: { $each: rows } },
+      },
     ),
 };

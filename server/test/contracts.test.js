@@ -219,11 +219,11 @@ it("keeps provider error content out of logs and responses", async () => {
   );
 });
 
-it("validates all 19 OpenAPI operations and serves Swagger UI", async () => {
+it("validates all 21 OpenAPI operations and serves Swagger UI", async () => {
   const { default: SwaggerParser } =
     await import("@apidevtools/swagger-parser");
   const spec = (await api.get("/openapi.json").expect(200)).body;
-  expect(Object.keys(spec.paths)).toHaveLength(19);
+  expect(Object.keys(spec.paths)).toHaveLength(21);
   await SwaggerParser.validate(spec);
   await api.get("/docs/").expect(200, /Swagger UI/i);
 });
