@@ -7,6 +7,7 @@ import ApiKeyCard from "../components/dashboard/ApiKeyCard";
 import AnalyticsSummary from "../components/dashboard/AnalyticsSummary";
 import Charts from "../components/dashboard/Charts";
 import ContextEditor from "../components/dashboard/ContextEditor";
+import KnowledgeBase from "../components/dashboard/KnowledgeBase";
 import RevokeKeyModal from "../components/dashboard/RevokeKeyModel";
 import axios from "axios";
 import FaqCard from "../components/playground/FaqCard";
@@ -126,6 +127,7 @@ const BotlyDashboard = ({ bot, setSelectedBot, onContextUpdate }) => {
       <FaqCard data={faqs} />
 
       {/* Context Editor */}
+      {bot._id && <KnowledgeBase key={bot._id} botId={bot._id} />}
       <ContextEditor
         editingContext={editingContext}
         setEditingContext={setEditingContext}
