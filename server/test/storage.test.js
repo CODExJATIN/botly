@@ -181,3 +181,6 @@ it("keeps one BullMQ job through queue restart", async () => {
     client.disconnect();
   }
 });
+it("rejects invalid Qdrant credentials", async () => {
+  expect(await qdrant({ ...cfg, QDRANT_API_KEY: key() }).health()).toBe(false);
+});
