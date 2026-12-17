@@ -16,7 +16,7 @@ const partition = z.object({
   tenantId: id,
   botId: id,
   knowledgeVersion: z.number().int().nonnegative(),
-  embeddingVersion: z.literal("minilm-v1"),
+  embeddingVersion: z.enum(["minilm-v1", "minilm-qa-v1"]),
 });
 export type Partition = z.infer<typeof partition>;
 const fields = Object.keys(partition.shape) as (keyof Partition)[];
