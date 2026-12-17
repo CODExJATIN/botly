@@ -51,3 +51,6 @@ coverage/
 
 coverage/
 benchmarks/reports/candidate.*
+benchmarks/reports/reference.*
+benchmarks/reports/comparison.*
+benchmarks/reports/generation.*
