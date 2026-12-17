@@ -1,11 +1,11 @@
-import { pipeline } from "@xenova/transformers";
 
 let embedder;
 
 export const initializeEmbedder = async () => {
     if (!embedder) {
         console.log("Loading the embedding model...");
-        embedder = await pipeline('feature-extraction', 'Xenova/all-MiniLM-L6-v2');
+        const { pipeline } = await import("@huggingface/transformers");
+        embedder = await pipeline('feature-extraction', 'Xenova/all-MiniLM-L6-v2', { dtype: 'q8' });
         console.log("Model loaded successfully.");
     }
 };
