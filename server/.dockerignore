@@ -1,0 +1,13 @@
+**
+!package.json
+!package-lock.json
+!tsconfig.json
+!src/
+!src/**/*.ts
+!benchmarks/
+!benchmarks/model.sh
+!benchmarks/model.sha256
+**/.env*
+**/*.pem
+**/node_modules/
+**/.cache/

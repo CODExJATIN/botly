@@ -104,3 +104,10 @@ it("aborts slow calls", async () => {
     "LLM_TIMEOUT",
   );
 });
+
+it("routes all configured model names and rejects unknown names", async () => {
+  const { generator } = await import("../src/providers/index.js");
+  for (const model of ["Gemini", "DeepSeek", "Mistral"])
+    expect(generator(model).generate).toBeTypeOf("function");
+  expect(() => generator("other")).toThrow("PROVIDER_UNAVAILABLE");
+});

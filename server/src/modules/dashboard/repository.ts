@@ -66,10 +66,11 @@ export const analytics = {
         }[];
       }[]
     >(),
+  // Owner ratings are bot-wide. Never attach one to an arbitrary visitor.
   rate: (apikey: string, rating: number) =>
     Dashboard.findOneAndUpdate(
-      { apikey },
+      { apikey, conversationHash: "owner-ratings" },
       { $push: { ratings: rating } },
-      { sort: { updatedAt: -1 } },
+      { upsert: true, returnDocument: "after" },
     ),
 };

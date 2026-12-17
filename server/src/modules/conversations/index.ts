@@ -33,15 +33,12 @@ export function chatRoutes(providers: Providers) {
         req.get("X-Conversation-Token"),
         res.locals.timings,
       );
-      res
-        .set("X-Conversation-Token", result.token)
-        .status(201)
-        .json({
-          statusCode: 201,
-          success: true,
-          message: "bot response",
-          data: result.reply,
-        });
+      res.set("X-Conversation-Token", result.token).status(201).json({
+        statusCode: 201,
+        success: true,
+        message: "bot response",
+        data: result.reply,
+      });
     },
   );
   return router;

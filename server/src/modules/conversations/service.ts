@@ -21,7 +21,7 @@ export async function chat(
 ) {
   const start = performance.now();
   const bot = await bots.byKey(apikey);
-  if (!bot) throw new AppError("BOT_NOT_FOUND");
+  if (!bot?.ownerid || !bot._id) throw new AppError("BOT_NOT_FOUND");
   if (credential !== undefined && !/^[a-f0-9]{64}$/.test(credential))
     throw new AppError("FORBIDDEN");
   const token = credential ?? randomBytes(32).toString("hex");

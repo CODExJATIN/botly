@@ -48,13 +48,11 @@ export const errors: ErrorRequestHandler = (error, _req, res, next) => {
           ? new AppError("VALIDATION_ERROR")
           : new AppError("INTERNAL");
   const statusCode = status[safe.code];
-  res
-    .status(statusCode)
-    .json({
-      statusCode,
-      success: false,
-      code: safe.code,
-      message: safe.message,
-      requestId: res.get("X-Request-Id"),
-    });
+  res.status(statusCode).json({
+    statusCode,
+    success: false,
+    code: safe.code,
+    message: safe.message,
+    requestId: res.get("X-Request-Id"),
+  });
 };

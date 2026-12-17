@@ -218,3 +218,33 @@ it("keeps provider error content out of logs and responses", async () => {
     "canary-provider",
   );
 });
+
+it("validates all 19 OpenAPI operations and serves Swagger UI", async () => {
+  const { default: SwaggerParser } =
+    await import("@apidevtools/swagger-parser");
+  const spec = (await api.get("/openapi.json").expect(200)).body;
+  expect(Object.keys(spec.paths)).toHaveLength(19);
+  await SwaggerParser.validate(spec);
+  await api.get("/docs/").expect(200, /Swagger UI/i);
+});
+
+it("checks allowed origins and returns stable IDs for all errors", async () => {
+  await api
+    .post("/bot-api/botResponse")
+    .set({ Origin: "https://invalid.example", apikey: key })
+    .send({ userMessage: "hello" })
+    .expect(403);
+  const wrong = await api.get("/missing").expect(404);
+  expect(wrong.body.requestId).toEqual(wrong.headers["x-request-id"]);
+  await api
+    .post(path + "auth/login")
+    .set("Origin", origin)
+    .send({ email: "invalid" })
+    .expect(400);
+  await api
+    .post(path + "auth/google")
+    .set("Origin", origin)
+    .send({})
+    .expect(400);
+  await post("revoke").send({}).expect(400);
+});

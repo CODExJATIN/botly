@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { config } from "dotenv";
-config({ path: "src/.env", quiet: true });
+if (process.env.NODE_ENV !== "test") config({ path: "src/.env", quiet: true });
 const key = z.string().trim().min(1).optional();
 const schema = z
   .object({

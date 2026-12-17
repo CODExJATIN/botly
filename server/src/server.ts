@@ -7,8 +7,17 @@ await connect().catch(() => {
   logger.error("Database initialization failed");
   process.exit(1);
 });
-const server = createApp(providers).listen(env.PORT, env.HOST, () =>
-  logger.info({ port: env.PORT }, "Listening"),
+const server = createApp(providers).listen(
+  env.PORT,
+  env.HOST,
+  (error?: Error) => {
+    if (error) {
+      logger.error({ port: env.PORT }, "Could not bind HTTP listener");
+      void disconnect().finally(() => process.exit(1));
+      return;
+    }
+    logger.info({ port: env.PORT }, "Listening");
+  },
 );
 function shutdown() {
   const deadline = setTimeout(() => {

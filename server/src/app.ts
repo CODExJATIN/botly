@@ -1,3 +1,5 @@
+import swagger from "swagger-ui-express";
+import { openapi } from "./openapi.js";
 import express from "express";
 import cors from "cors";
 import cookieParser from "cookie-parser";
@@ -16,6 +18,8 @@ export function createApp(
   const app = express();
   app.disable("x-powered-by");
   app.use(trace(write));
+  app.get("/openapi.json", (_req, res) => res.json(openapi));
+  app.use("/docs", swagger.serve, swagger.setup(openapi));
   app.get("/health/live", (_req, res) => res.json({ ok: true }));
   app.get("/health/ready", (_req, res) => {
     const ok = isReady();
