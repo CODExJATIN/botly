@@ -1,10 +1,10 @@
+import { retrieval } from "../../infrastructure/rollout.js";
 import type { Runtime } from "../../infrastructure/runtime.js";
 import type { cache } from "../../infrastructure/cache.js";
 import { createHash, randomBytes } from "node:crypto";
 import { bots } from "../bots/index.js";
 import {
   answer,
-  createRetriever,
   type EmbeddingProvider,
   type LLMProvider,
 } from "../rag/index.js";
@@ -58,7 +58,12 @@ export async function chat(
   const { response, embedding } = await answer(
     {
       encoder: providers.encoder,
-      retriever: createRetriever(sources),
+      retriever: retrieval(
+        providers.runtime,
+        partition,
+        sources,
+        bot.verifiedIndex,
+      ),
       generator: providers.generator(model),
     },
     { ...scope, instructions: bot.prompt, message, history },
