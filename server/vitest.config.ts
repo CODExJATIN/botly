@@ -8,7 +8,11 @@ export default defineConfig({
     coverage: {
       provider: "v8",
       include: ["src/**/*.ts"],
-      thresholds: { lines: 80, "src/modules/rag/**/*.ts": { lines: 90 } },
+      thresholds: {
+        lines: 85,
+        "src/infrastructure/**/*.ts": { lines: 90 },
+        "src/modules/rag/**/*.ts": { lines: 90 },
+      },
     },
   },
 });
