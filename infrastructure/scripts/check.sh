@@ -5,6 +5,7 @@ report=server/benchmarks/reports
 mkdir -p "$report"
 dc(){ docker compose "$@"; }
 infrastructure/scripts/bootstrap.sh
+dc --profile monitoring config -q
 dc -f compose.yaml -f compose.dev.yaml config -q
 dc -f compose.yaml -f compose.prod.yaml config -q
 dc pull mongo queue cache qdrant

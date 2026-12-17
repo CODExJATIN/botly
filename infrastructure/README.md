@@ -44,3 +44,6 @@ Only the configured MiniLM collection and botly database are covered.
 
 PR verification uploads coverage, test results, recovery and 10K reports.
 Manual dispatch runs 100K separately. EC2 stays disabled.
+
+Use `docker compose --profile monitoring up -d` for internal Prometheus and
+Grafana at localhost:3300. Set an independent GRAFANA_PASSWORD first.

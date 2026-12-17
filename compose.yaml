@@ -4,6 +4,7 @@ x-probe: &probe
   timeout: 2s
   retries: 15
 x-redis: &redis
+  user: redis
   image: redis:7.4.7-bookworm
   networks: [data]
   cpus: ${REDIS_CPUS:-0.5}
@@ -82,6 +83,23 @@ services:
     <<: *redis
     environment: {REDISCLI_AUTH: "${QUEUE_PASSWORD:?}"}
     volumes: [./infrastructure/redis/queue.conf:/config/service.conf:ro, jobs:/data]
+  prometheus:
+    profiles: [monitoring]
+    image: prom/prometheus:v3.5.0
+    networks: [data]
+    volumes: [./infrastructure/monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro]
+    secrets: [operator]
+  grafana:
+    profiles: [monitoring]
+    image: grafana/grafana:12.3.1
+    networks: [data, edge]
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_PASSWORD:-}
+    volumes: [./infrastructure/monitoring/datasource.yml:/etc/grafana/provisioning/datasources/botly.yml:ro]
+    ports: ["127.0.0.1:3300:3000"]
+secrets:
+  operator:
+    environment: OPERATOR_TOKEN
 networks:
   data: {internal: true}
   edge: {}
