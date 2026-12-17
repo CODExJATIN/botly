@@ -23,7 +23,7 @@ const startServer = async () => {
     await fetchDomains();
     console.log("Customer domains fetched");
   
-    app.listen(PORT, () => {
+    app.listen(PORT, process.env.HOST || "0.0.0.0", () => {
       console.log(`Server is listening at port: ${PORT}`);
 
     });

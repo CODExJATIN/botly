@@ -1,19 +1,12 @@
 # Botly client
 
-Use Node 22 or 24 and run `npm ci` in this directory.
-Run `npm run dev` and open http://localhost:3000.
-The home page and MDX documentation work without a backend.
+Use Node 24 and run `npm ci` here. Start the [API](../server/README.md)
+and run `npm run dev`. Open http://localhost:3000/bots to sign in.
+The homepage and documentation work without the API.
 
-For bots, creation and playground, create `.env.local` with the Clerk
-publishable key and backend origin (without a trailing slash).
+Next.js forwards /frontend-api and /bot-api to http://127.0.0.1:8001.
+For a different API, set BOTLY_API_ORIGIN in client/.env.local before
+building. Use the API origin without a trailing slash. The browser uses
+same-origin requests. Keep signing keys and database credentials on the server.
 
-```dotenv
-NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY=
-NEXT_PUBLIC_BASE_URL=
-```
-
-Both values are public and bundled at build time. Keep secret keys on the server.
-Allow the frontend origin in the backend CORS settings and use the same Clerk instance.
-Restart development after changes.
-
-Deploy from `client` as a Next.js app using `npm run build` and `npm start`.
+Run `npm run lint`, `npm run build` and `npm start` for production.

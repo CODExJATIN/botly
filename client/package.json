@@ -10,7 +10,6 @@
     "start": "next start"
   },
   "dependencies": {
-    "@clerk/react": "^6.22.2",
     "@codesandbox/sandpack-react": "^2.20.0",
     "@emotion/react": "^11.14.0",
     "@emotion/styled": "^11.14.1",

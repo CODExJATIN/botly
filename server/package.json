@@ -7,7 +7,8 @@
     "dev": "node --watch src/index.js",
     "test": "node --test",
     "start": "node src/index.js",
-    "migrate": "node scripts/migrate-users.js"
+    "migrate": "node scripts/migrate-users.js",
+    "preview": "node scripts/preview.js"
   },
   "keywords": [],
   "author": "",

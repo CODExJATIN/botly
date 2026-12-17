@@ -26,7 +26,7 @@ const ChatSection = ({
     const fetchFAQs = async () => {
       try {
         const response = await axios.post(
-          `${process.env.NEXT_PUBLIC_BASE_URL}/frontend-api/getMFAQs`,
+          `/frontend-api/getMFAQs`,
           {},
           {
             headers: {
@@ -80,7 +80,7 @@ const ChatSection = ({
     try {
       //   console.log("API:",selectedBot);
       const response = await axios.post(
-        `${process.env.NEXT_PUBLIC_BASE_URL}/bot-api/botResponse`,
+        `/bot-api/botResponse`,
         { userMessage: inputMessage },
         { headers: { apikey: selectedBot.apikey } },
       );

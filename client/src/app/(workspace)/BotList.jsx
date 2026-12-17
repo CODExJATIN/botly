@@ -1,9 +1,7 @@
-import { useAuth } from "@clerk/react";
 import { useEffect, useState } from "react";
 import axios from "axios";
 
 export default function BotList({ children }) {
-  const { getToken } = useAuth();
   const [bots, setBots] = useState(null);
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
@@ -11,22 +9,17 @@ export default function BotList({ children }) {
   useEffect(() => {
     const controller = new AbortController();
     async function load() {
-      const token = await getToken();
-      const response = await axios.get(
-        `${process.env.NEXT_PUBLIC_BASE_URL}/frontend-api/getBot`,
-        {
-          headers: { Authorization: `Bearer ${token}` },
-          withCredentials: true,
-          signal: controller.signal,
-        },
-      );
+      const response = await axios.get(`/frontend-api/getBot`, {
+        withCredentials: true,
+        signal: controller.signal,
+      });
       if (!controller.signal.aborted) setBots(response.data.data ?? []);
     }
     load().catch(() => {
       if (!controller.signal.aborted) setFailed(true);
     });
     return () => controller.abort();
-  }, [getToken, attempt]);
+  }, [attempt]);
 
   if (failed)
     return (

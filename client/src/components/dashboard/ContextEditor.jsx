@@ -64,7 +64,7 @@ const handleFileParsing = (file) => {
         if(selectedFile){
           parsedData=await handleFileParsing(selectedFile)
         } 
-          await  axios.post(`${process.env.NEXT_PUBLIC_BASE_URL}/frontend-api/addContext`,parsedData,{
+          await  axios.post(`/frontend-api/addContext`,parsedData,{
             headers:{
               apikey:apikey
             }
@@ -80,7 +80,7 @@ const handleFileParsing = (file) => {
          let parsedData= handlePasteJson()
          if(!parsedData)return
          parsedData.shift()
-          await  axios.post(`${process.env.NEXT_PUBLIC_BASE_URL}/frontend-api/addContext`,parsedData,{
+          await  axios.post(`/frontend-api/addContext`,parsedData,{
             headers:{
               apikey:apikey
             }

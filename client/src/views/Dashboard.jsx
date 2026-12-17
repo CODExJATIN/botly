@@ -23,7 +23,7 @@ const BotlyDashboard = ({ bot, setSelectedBot, onContextUpdate }) => {
 
   const handleRevokeKey = async () => {
     await axios
-      .post(`${process.env.NEXT_PUBLIC_BASE_URL}/frontend-api/revoke`, {
+      .post(`/frontend-api/revoke`, {
         oldApiKey: currentApiKey,
       })
       .then((res) => {
@@ -40,7 +40,7 @@ const BotlyDashboard = ({ bot, setSelectedBot, onContextUpdate }) => {
     const getMFAQS = async () => {
       try {
         const response = await axios.post(
-          `${process.env.NEXT_PUBLIC_BASE_URL}/frontend-api/getMFAQs`,
+          `/frontend-api/getMFAQs`,
           {},
           {
             headers: {
@@ -73,7 +73,7 @@ const BotlyDashboard = ({ bot, setSelectedBot, onContextUpdate }) => {
     const fetchAnalytics = async () => {
       try {
         const response = await axios.get(
-          `${process.env.NEXT_PUBLIC_BASE_URL}/frontend-api/getRefinedDashboard`,
+          `/frontend-api/getRefinedDashboard`,
           {
             headers: {
               apikey: currentApiKey,
