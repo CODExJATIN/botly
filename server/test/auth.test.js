@@ -1,18 +1,19 @@
-import { test, before, after } from "node:test";
+import { test, beforeAll as before, afterAll as after, vi } from "vitest";
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
 import mongoose from "mongoose";
 import request from "supertest";
 import { OAuth2Client } from "google-auth-library";
 import { MongoMemoryServer } from "mongodb-memory-server-core";
-import { User } from "../src/models/user.models.js";
-import { Bot } from "../src/models/bot.model.js";
+import { User } from "../src/modules/auth/repository.js";
+import { Bot } from "../src/modules/bots/repository.js";
 
 const origin = "http://localhost:3000";
 process.env.CORS_ORIGIN = origin;
 process.env.JWT_SECRET = randomBytes(48).toString("hex");
 process.env.GOOGLE_CLIENT_ID = "test.apps.googleusercontent.com";
-const { default: app } = await import("../src/app.js");
+import { createApp } from "../src/app.js";
+const app = createApp({}, () => {});
 const api = request(app);
 const post = (path) => api.post("/frontend-api/" + path).set("Origin", origin);
 const session = (cookie) =>
@@ -72,18 +73,20 @@ test("password sessions, cookie flags, owner checks and revocation", async () =>
   await session(cookie).expect(401);
 });
 
-test("Google binds by subject, verifies audience and rejects email collisions", async (t) => {
+test("Google binds by subject, verifies audience and rejects email collisions", async () => {
   let payload = {
     sub: "google-id",
     email: "google@example.com",
     email_verified: false,
   };
   let checked;
-  t.mock.method(OAuth2Client.prototype, "verifyIdToken", async (options) => {
-    checked = options;
-    if (options.idToken !== "valid") throw Error("invalid");
-    return { getPayload: () => payload };
-  });
+  vi.spyOn(OAuth2Client.prototype, "verifyIdToken").mockImplementation(
+    async (options) => {
+      checked = options;
+      if (options.idToken !== "valid") throw Error("invalid");
+      return { getPayload: () => payload };
+    },
+  );
   const login = (credential = "valid") =>
     post("auth/google").send({ credential });
   await login("invalid").expect(401);

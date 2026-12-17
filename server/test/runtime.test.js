@@ -1,7 +1,7 @@
-import test from "node:test";
+import { test } from "vitest";
 import assert from "node:assert/strict";
-import { Bot } from "../src/models/bot.model.js";
-import { apiKeyGenerator } from "../src/utils/apikeyGenerator.js";
+import { Bot } from "../src/modules/bots/repository.js";
+import { randomUUID as apiKeyGenerator } from "node:crypto";
 
 test("bot ownership remains required after the database driver upgrade", async () => {
   const bot = new Bot();

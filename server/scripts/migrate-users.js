@@ -1,7 +1,7 @@
 import mongoose from "mongoose";
-import { User } from "../src/models/user.models.js";
-import { hashPassword } from "../src/routes/auth.js";
-import connectDB from "../src/db/dbConnection.js";
+import { User } from "../dist/modules/auth/repository.js";
+import { hashPassword } from "../dist/modules/auth/service.js";
+import {connect as connectDB} from "../dist/config/database.js";
 
 await connectDB();
 try {

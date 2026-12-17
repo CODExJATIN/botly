@@ -3,7 +3,7 @@ import ChatHeader from "./ChatHeader";
 import MessageList from "./MessageList";
 import MessageInput from "./MessageInput";
 import QuickPrompts from "./QuickPrompts";
-import { useEffect, useState } from "react";
+import { useEffect, useState, useRef } from "react";
 
 const ChatSection = ({
   selectedBot,
@@ -14,6 +14,10 @@ const ChatSection = ({
   isTyping,
   setIsTyping,
 }) => {
+  const conversation = useRef({});
+  useEffect(() => {
+    conversation.current = {};
+  }, [selectedBot]);
   const quickPrompts = [
     "Tell me about your capabilities",
     "How can you help me?",
@@ -52,6 +56,7 @@ const ChatSection = ({
   }, [selectedBot]);
 
   const clearChat = () => {
+    conversation.current = {};
     setMessages([
       {
         id: "1",
@@ -65,6 +70,7 @@ const ChatSection = ({
   const handleSendMessage = async (e) => {
     e.preventDefault();
     if (!inputMessage.trim() || isTyping) return;
+    const active = conversation.current;
 
     const userMessage = {
       id: Date.now().toString(),
@@ -82,10 +88,16 @@ const ChatSection = ({
       const response = await axios.post(
         `/bot-api/botResponse`,
         { userMessage: inputMessage },
-        { headers: { apikey: selectedBot.apikey } },
+        {
+          headers: {
+            apikey: selectedBot.apikey,
+            "X-Conversation-Token": active.token,
+          },
+        },
       );
 
-      //   console.log('Bot response:', response.data);
+      if (conversation.current !== active) return;
+      active.token = response.headers["x-conversation-token"];
 
       const botMessage = {
         id: (Date.now() + 1).toString(),
@@ -96,6 +108,7 @@ const ChatSection = ({
 
       setMessages((prev) => [...prev, botMessage]);
     } catch {
+      if (conversation.current !== active) return;
       const errorMessage = {
         id: (Date.now() + 1).toString(),
         role: "assistant",

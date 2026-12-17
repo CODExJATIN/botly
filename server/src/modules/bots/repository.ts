@@ -81,8 +81,20 @@ const botSchema = new mongoose.Schema(
 
 export const Bot = mongoose.model("Bot", botSchema);
 
+type ChatBot = {
+  _id: mongoose.Types.ObjectId;
+  ownerid: mongoose.Types.ObjectId;
+  model: string;
+  prompt: string;
+  websitecontext: {
+    _id?: mongoose.Types.ObjectId;
+    input: string;
+    output: string;
+    embedding: number[][];
+  }[];
+};
 export const bots = {
-  byKey: (apikey: string) => Bot.findOne({ apikey }).lean(),
+  byKey: (apikey: string) => Bot.findOne({ apikey }).lean<ChatBot>(),
   allowsOrigin: (websiteurl: string) => Bot.exists({ websiteurl }),
   owns: (ownerid: string, apikey: string) => Bot.exists({ ownerid, apikey }),
   list: (ownerid: string) =>

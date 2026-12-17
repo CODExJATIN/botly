@@ -43,8 +43,8 @@ export const botInput = z.object({
   restrictedTopics: z.array(text).default([]),
   websiteUrl: text,
   manualContext: z.array(z.unknown()).optional(),
-  jsonContext: z.unknown(),
-  csvContext: z.unknown(),
+  jsonContext: z.unknown().optional(),
+  csvContext: z.unknown().optional(),
 });
 export type BotInput = z.infer<typeof botInput>;
 export function prompt(data: BotInput) {

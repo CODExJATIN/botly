@@ -57,17 +57,15 @@ export const analytics = {
       .select("ratings requesttimestamps responsetime")
       .lean(),
   questions: (apikey: string) =>
-    Dashboard.find({ apikey })
-      .select("chathistory")
-      .lean<
-        {
-          chathistory: {
-            sender: string;
-            content: string;
-            embedding: number[][];
-          }[];
-        }[]
-      >(),
+    Dashboard.find({ apikey }).select("chathistory").lean<
+      {
+        chathistory: {
+          sender: string;
+          content: string;
+          embedding: number[][];
+        }[];
+      }[]
+    >(),
   rate: (apikey: string, rating: number) =>
     Dashboard.findOneAndUpdate(
       { apikey },
