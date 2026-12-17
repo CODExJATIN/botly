@@ -1,0 +1,9 @@
+services:
+  api:
+    environment:
+      NODE_ENV: production
+    restart: unless-stopped
+  mongo: {restart: unless-stopped}
+  cache: {restart: unless-stopped}
+  queue: {restart: unless-stopped}
+  qdrant: {restart: unless-stopped}

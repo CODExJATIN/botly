@@ -1,0 +1,90 @@
+name: botly
+x-probe: &probe
+  interval: 2s
+  timeout: 2s
+  retries: 15
+x-redis: &redis
+  image: redis:7.4.7-bookworm
+  networks: [data]
+  cpus: ${REDIS_CPUS:-0.5}
+  mem_limit: ${REDIS_LIMIT:-384m}
+  command: [sh, -ec, 'exec redis-server /config/service.conf --requirepass "$$REDISCLI_AUTH"']
+  healthcheck:
+    <<: *probe
+    test: [CMD-SHELL, "redis-cli ping | grep -q PONG"]
+services:
+  api:
+    build: ./server
+    networks: [data, edge]
+    ports: ["127.0.0.1:${API_PORT:-8001}:8001"]
+    cpus: ${API_CPUS:-2}
+    mem_limit: ${API_LIMIT:-1536m}
+    stop_grace_period: 25s
+    environment:
+      NODE_ENV: development
+      CORS_ORIGIN: ${CORS_ORIGIN:?}
+      MONGODB_URL: mongodb://botly:${MONGO_PASSWORD:?}@mongo:27017/botly?authSource=admin
+      JWT_SECRET: ${JWT_SECRET:?}
+      OPERATOR_TOKEN: ${OPERATOR_TOKEN:?}
+      METRICS_ENABLED: "true"
+      VECTOR_PROVIDER: ${VECTOR_PROVIDER:-legacy}
+      VECTOR_FALLBACK_ENABLED: ${VECTOR_FALLBACK_ENABLED:-false}
+      QDRANT_ENABLED: "true"
+      QDRANT_API_KEY: ${QDRANT_API_KEY:?}
+      QDRANT_URL: http://qdrant:6333
+      REDIS_CACHE_ENABLED: "true"
+      REDIS_QUEUE_ENABLED: "true"
+      BOT_CONFIG_CACHE_ENABLED: ${BOT_CONFIG_CACHE_ENABLED:-true}
+      REDIS_CACHE_URL: redis://:${CACHE_PASSWORD:?}@cache:6379
+      REDIS_QUEUE_URL: redis://:${QUEUE_PASSWORD:?}@queue:6379
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      MISTRAL_API_KEY: ${MISTRAL_API_KEY:-}
+      OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
+    depends_on:
+      mongo: {condition: service_healthy}
+      qdrant: {condition: service_started}
+      cache: {condition: service_started}
+      queue: {condition: service_started}
+    healthcheck:
+      <<: *probe
+      test: [CMD, node, -e, "fetch('http://localhost:8001/health/ready').then(r=>process.exit(r.ok?0:1))"]
+  mongo:
+    image: mongo:8.0.16
+    networks: [data]
+    mem_limit: ${MONGO_LIMIT:-1536m}
+    cpus: ${MONGO_CPUS:-1}
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: botly
+      MONGO_INITDB_ROOT_PASSWORD: ${MONGO_PASSWORD:?}
+    volumes: [mongo:/data/db]
+    healthcheck:
+      <<: *probe
+      test: [CMD-SHELL, 'mongosh --quiet -u botly -p "$$MONGO_INITDB_ROOT_PASSWORD" --eval "db.adminCommand({ping:1}).ok" | grep -q 1']
+  qdrant:
+    image: qdrant/qdrant:v1.20.4
+    networks: [data]
+    mem_limit: ${QDRANT_LIMIT:-2g}
+    cpus: ${QDRANT_CPUS:-2}
+    environment:
+      QDRANT__SERVICE__API_KEY: ${QDRANT_API_KEY:?}
+      QDRANT__TELEMETRY_DISABLED: "true"
+    volumes: [vectors:/qdrant/storage]
+    healthcheck:
+      <<: *probe
+      test: [CMD, bash, -ec, "exec 3<>/dev/tcp/127.0.0.1/6333; printf 'GET /readyz HTTP/1.0\\r\\nHost: localhost\\r\\n\\r\\n' >&3; head -1 <&3 | grep -q 200"]
+  cache:
+    <<: *redis
+    environment: {REDISCLI_AUTH: "${CACHE_PASSWORD:?}"}
+    volumes: [./infrastructure/redis/cache.conf:/config/service.conf:ro]
+  queue:
+    <<: *redis
+    environment: {REDISCLI_AUTH: "${QUEUE_PASSWORD:?}"}
+    volumes: [./infrastructure/redis/queue.conf:/config/service.conf:ro, jobs:/data]
+networks:
+  data: {internal: true}
+  edge: {}
+volumes:
+  mongo: {}
+  vectors: {}
+  jobs: {}

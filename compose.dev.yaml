@@ -1,0 +1,7 @@
+services:
+  api:
+    develop:
+      watch:
+        - action: rebuild
+          path: ./server/src
+          ignore: [".env*"]
