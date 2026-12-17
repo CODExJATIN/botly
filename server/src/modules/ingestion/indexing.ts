@@ -22,7 +22,11 @@ export function vectorIndex(scope: Scope, knowledgeVersion: number) {
     embeddingVersion: inputVersion,
   };
   backend ??= qdrant(env);
-  return { partition, db: scoped(backend, partition, 64) };
+  return {
+    partition,
+    db: scoped(backend, partition, 64),
+    manifest: () => backend!.manifest(partition),
+  };
 }
 export function warmEncoder() {
   encoder ??= ingestionEncoder(env.MODEL_PATH).catch(() => {
@@ -55,7 +59,8 @@ export async function buildIndex(
       $set: { ...fields, stageMs, batchMs, updatedAt: new Date() },
     });
   };
-  const { db, partition } = vectorIndex(scope, version);
+  const index = vectorIndex(scope, version);
+  const { db, partition } = index;
   initialization ??= db.init().catch((error) => {
     initialization = undefined;
     throw error;
@@ -112,6 +117,11 @@ export async function buildIndex(
     ...inherited.map((chunk) => ({ ...chunk, version })),
     ...incoming,
   ];
+  if (all.length > env.INGESTION_MAX_BOT_CHUNKS)
+    throw new AppError(
+      "TOO_LARGE",
+      "This bot has reached its indexed chunk limit",
+    );
   const manifest = hash(JSON.stringify(all.map((x) => x.chunkId).sort()));
   await versions.updateOne(
     { ...scope, version },
@@ -200,6 +210,20 @@ export async function buildIndex(
       "CONFLICT",
       "Candidate index count differs from manifest",
     );
+  const expected = new Map(all.map((chunk) => [chunk.chunkId, chunk]));
+  for await (const point of index.manifest()) {
+    const chunk = expected.get(point.chunkId);
+    if (
+      !chunk ||
+      chunk.sourceId !== point.sourceId ||
+      chunk.content !== point.content ||
+      chunk.title !== point.title
+    )
+      throw new AppError("CONFLICT", "Indexed points differ from the manifest");
+    expected.delete(point.chunkId);
+  }
+  if (expected.size)
+    throw new AppError("CONFLICT", "Candidate index is incomplete");
   const revision = version;
   await sources.updateOne(
     { ...scope, sourceId: job.sourceId, revision },

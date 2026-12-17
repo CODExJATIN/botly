@@ -173,6 +173,38 @@ export function qdrant(config: Settings) {
         score: p.score,
       }));
     },
+    async *manifest(s: Partition) {
+      let offset: string | number | undefined;
+      do {
+        const page = await gate.run(
+          () =>
+            client.scroll(name, {
+              filter: filter(where(s)),
+              limit: 256,
+              offset,
+              with_payload: true,
+              with_vector: false,
+            }),
+          2000,
+        );
+        for (const row of page.points) {
+          const p = payload.safeParse(row.payload);
+          if (
+            !p.success ||
+            uuid(p.data) !== row.id ||
+            hash(p.data.content) !== p.data.contentHash
+          )
+            throw new AppError("CONFLICT", "Invalid indexed point");
+          authorize(s, p.data);
+          yield p.data;
+        }
+        const next = page.next_page_offset;
+        if (next == null) break;
+        if (typeof next !== "string" && typeof next !== "number")
+          throw new AppError("CONFLICT");
+        offset = next;
+      } while (true);
+    },
     async count(f: Filter) {
       return (
         await gate.run(

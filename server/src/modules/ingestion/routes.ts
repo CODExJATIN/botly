@@ -34,6 +34,7 @@ export function ingestionRoutes() {
   });
   const extensions = new Set(["csv", "json", "txt", "md"]);
   const upload = multer({
+    preservePath: true,
     limits: {
       fileSize: env.INGESTION_MAX_FILE_SIZE_MB * 1024 ** 2,
       files: 1,

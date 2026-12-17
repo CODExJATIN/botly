@@ -54,6 +54,9 @@ jobs:
           docker exec api node --input-type=module -e "import {encoder} from './dist/providers/index.js'; if ((await encoder.embed('hello')).length!==384) process.exit(1)"
           docker stop -t 25 api
           test "$(docker inspect -f '{{.State.ExitCode}}' api)" = 0
+      - name: Install Chromium for workspace smoke tests
+        working-directory: client
+        run: npx playwright install --with-deps chromium
       - name: Verify Compose, outages, isolated recovery and retrieval performance
         env:
           SCALE: ${{ github.event_name == 'workflow_dispatch' && '100000' || '10000' }}
@@ -62,6 +65,8 @@ jobs:
           test -s coverage/tests.xml
           test -s benchmarks/reports/recovery.txt
           test -s benchmarks/reports/network.json
+          test -s benchmarks/reports/ingestion.json
+          test -s benchmarks/reports/ingestion-ui.json
       - uses: actions/upload-artifact@v4
         if: always()
         with:
