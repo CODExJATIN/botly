@@ -1,5 +1,4 @@
 import { Bot } from "../models/bot.model.js";
-import { User } from "../models/user.models.js";
 import { ApiError } from "../utils/apiError.js";
 import { AsyncHandler } from "../utils/asyncHandler.js";
 import { csvParser } from "../utils/csv-parser.js";
@@ -8,14 +7,12 @@ import { ApiResponse } from "../utils/apiResponse.js";
 import { getEmbedding, initializeEmbedder } from "../utils/embeddings.js";
 import { apiKeyGenerator } from "../utils/apikeyGenerator.js";
 import { deleteFromTemp } from "../utils/deleteFromTemp.js";
-import { getAuth } from "@clerk/express";
 
 
 
 
 export const formController=AsyncHandler(async (req, res)=> {
   
-  const { userId:clerkId } = getAuth(req)
   let data
   data=req.body
 if (!data) {
@@ -55,7 +52,7 @@ if (
   throw new ApiError(400, "All required fields must be provided.");
 }
 
-const user=await User.findOne({clerkid:clerkId})
+const user=req.user
 if(!user){
   throw new ApiError(400,"user not found")
 }

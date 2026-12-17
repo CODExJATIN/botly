@@ -1,3 +1,5 @@
+import { signingKey } from "./routes/auth.js";
+import { User } from "./models/user.models.js";
 import dotenv from "dotenv"
 dotenv.config({
   path:"src/.env"
@@ -13,7 +15,9 @@ const PORT =process.env.PORT  || 8001
 
 const startServer = async () => {
   try {
+    signingKey();
     await connectDB();
+    await User.init();
     console.log("Database connected");
 
     await fetchDomains();

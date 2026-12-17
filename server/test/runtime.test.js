@@ -5,7 +5,10 @@ import { apiKeyGenerator } from "../src/utils/apikeyGenerator.js";
 
 test("bot ownership remains required after the database driver upgrade", async () => {
   const bot = new Bot();
-  await assert.rejects(bot.validate(), error => error.errors.ownerid.kind === "required");
+  await assert.rejects(
+    bot.validate(),
+    (error) => error.errors.ownerid.kind === "required",
+  );
 });
 
 test("generated bot keys are distinct", () => {

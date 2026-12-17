@@ -10,8 +10,6 @@ import { Dashboard } from "../models/dashboard.model.js";
 import { apiKeyGenerator } from "../utils/apikeyGenerator.js";
 import { csvParser } from "../utils/csv-parser.js";
 import { deleteFromTemp } from "../utils/deleteFromTemp.js";
-import { User } from "../models/user.models.js";
-import { getAuth } from "@clerk/express";
 
 export const chatWithBot = AsyncHandler(async (req, res) => {
   const { apikey } = req.headers;
@@ -87,12 +85,12 @@ await updateDashboard({ipaddress,apikey:bot.apikey,userMessage,reply,userEmbeddi
 
 export const renewBotApiKey=AsyncHandler(async (req,res) => {
   const {oldApiKey}=req.body;
-  if(!oldApiKey){
+  if(typeof oldApiKey !== "string" || !oldApiKey){
     throw new ApiError(400,"please provide old apikey")
   }
 
   const existingBot = await Bot.findOne({
-    apikey: oldApiKey
+    apikey: oldApiKey, ownerid: req.user._id
 });
 
 
@@ -119,16 +117,17 @@ return res
 
 export const updateBot = AsyncHandler(async (req, res) => {
   const { apikey } = req.headers;
-  const updateData = req.body;
+  const editable = ["botname","description","language","responsestyle","targetaudience","model","capabilities","restrictedtopics"];
+  const updateData = Object.fromEntries(editable.filter(key => Object.hasOwn(req.body, key)).map(key => [key,req.body[key]]));
 
   if (!apikey) {
     throw new ApiError(400,"API key is required");
   }
 
   const updatedBot = await Bot.findOneAndUpdate(
-    { apikey },
+    { apikey, ownerid: req.user._id },
     { $set: updateData },
-    { new: true } // Return the updated document
+    { returnDocument: "after", runValidators: true } // Return the updated document
   );
 
   if (!updatedBot) {
@@ -156,7 +155,7 @@ if(!parsedContext || parsedContext==""){
   throw new ApiError(404, " provide website context in json ")
 }
 
-const bot=await Bot.findOne({apikey})
+const bot=await Bot.findOne({apikey,ownerid:req.user._id})
   if(!bot){
     throw new ApiError(400,"bot not found")
   }
@@ -192,25 +191,14 @@ export const getBot=AsyncHandler(async (req, res)=> {
 
 
   
-  const { userId:clerkId } = getAuth(req)
-
-  
-       if(!clerkId){
-          throw new ApiError(401,"user has not signed in")
-       }
-  
-      const self= await User.findOne({clerkid:clerkId})
-  
-      if(!self){
-          throw new ApiError(404,"user not found")
-      }
+      const self = req.user;
 
       const bot =await Bot.find({ownerid:self._id}).lean()
 
      if(bot.length==0){
     return res
     .status(200)
-    .json(new ApiResponse(200, "no bots found", {}))
+    .json(new ApiResponse(200, "no bots found", []))
   }
 const bots=bot.map((bot) => {
   return {...bot, websitecontext:bot.websitecontext.map((context) => {

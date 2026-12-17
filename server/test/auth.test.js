@@ -1,0 +1,98 @@
+import { test, before, after } from "node:test";
+import assert from "node:assert/strict";
+import { randomBytes } from "node:crypto";
+import mongoose from "mongoose";
+import request from "supertest";
+import { OAuth2Client } from "google-auth-library";
+import { MongoMemoryServer } from "mongodb-memory-server-core";
+import { User } from "../src/models/user.models.js";
+import { Bot } from "../src/models/bot.model.js";
+
+const origin = "http://localhost:3000";
+process.env.CORS_ORIGIN = origin;
+process.env.JWT_SECRET = randomBytes(48).toString("hex");
+process.env.GOOGLE_CLIENT_ID = "test.apps.googleusercontent.com";
+const { default: app } = await import("../src/app.js");
+const api = request(app);
+const post = (path) => api.post("/frontend-api/" + path).set("Origin", origin);
+const session = (cookie) =>
+  api.get("/frontend-api/auth/session").set("Cookie", cookie);
+const credentials = {
+  email: "Test@EXAMPLE.com",
+  password: "long password for testing",
+};
+let db;
+before(async () => {
+  db = await MongoMemoryServer.create();
+  await mongoose.connect(db.getUri());
+  await User.init();
+});
+after(async () => {
+  await mongoose.disconnect();
+  await db?.stop();
+});
+
+test("password sessions, cookie flags, owner checks and revocation", async () => {
+  await api.post("/frontend-api/auth/register").send(credentials).expect(403);
+  await post("auth/register")
+    .send({ ...credentials, password: "short" })
+    .expect(400);
+  const result = await post("auth/register").send(credentials).expect(200);
+  assert.equal(result.body.user.email, "test@example.com");
+  assert.equal(result.body.user.passwordHash, undefined);
+  const cookie = result.headers["set-cookie"][0];
+  assert.match(cookie, /HttpOnly/);
+  assert.match(cookie, /SameSite=Lax/);
+  await session(cookie.split(";")[0] + "invalid").expect(401);
+  await session(cookie).expect(200);
+  await post("auth/register").send(credentials).expect(409);
+  await post("auth/login")
+    .send({ ...credentials, password: "wrong" })
+    .expect(401);
+  await post("auth/login").send(credentials).expect(200);
+  await api.get("/frontend-api/getBot").expect(401);
+  await Bot.collection.insertOne({
+    ownerid: new mongoose.Types.ObjectId(),
+    apikey: "other",
+  });
+  const list = await api
+    .get("/frontend-api/getBot")
+    .set("Cookie", cookie)
+    .expect(200);
+  assert.deepEqual(list.body.data, []);
+  await post("revoke")
+    .set("Cookie", cookie)
+    .send({ oldApiKey: "other" })
+    .expect(404);
+  await post("getMFAQs")
+    .set("Cookie", cookie)
+    .set("apikey", "other")
+    .expect(404);
+  await post("auth/logout").set("Cookie", cookie).expect(204);
+  await session(cookie).expect(401);
+});
+
+test("Google binds by subject, verifies audience and rejects email collisions", async (t) => {
+  let payload = {
+    sub: "google-id",
+    email: "google@example.com",
+    email_verified: false,
+  };
+  let checked;
+  t.mock.method(OAuth2Client.prototype, "verifyIdToken", async (options) => {
+    checked = options;
+    if (options.idToken !== "valid") throw Error("invalid");
+    return { getPayload: () => payload };
+  });
+  const login = (credential = "valid") =>
+    post("auth/google").send({ credential });
+  await login("invalid").expect(401);
+  await login().expect(401);
+  assert.equal(checked.audience, process.env.GOOGLE_CLIENT_ID);
+  payload.email_verified = true;
+  const first = await login().expect(200);
+  const second = await login().expect(200);
+  assert.equal(first.body.user.id, second.body.user.id);
+  payload.sub = "different";
+  await login().expect(409);
+});

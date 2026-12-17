@@ -11,12 +11,9 @@ let userSchema = new mongoose.Schema(
       trim: true,
       index: true,
     },
-    clerkid: {
-      type: String,
-      required: true,
-      unique: true,
-      index: true,
-    },
+    passwordHash: { type: String, select: false },
+    googleId: { type: String, unique: true, sparse: true },
+    sessionVersion: { type: Number, default: 0 },
     email: {
       type: String,
       required: true,
