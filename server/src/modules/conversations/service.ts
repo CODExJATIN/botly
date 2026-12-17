@@ -1,3 +1,4 @@
+import type { cache } from "../../infrastructure/cache.js";
 import { createHash, randomBytes } from "node:crypto";
 import { bots } from "../bots/index.js";
 import {
@@ -9,6 +10,7 @@ import {
 import { AppError } from "../../shared/errors.js";
 import { recent, record } from "./repository.js";
 export type Providers = {
+  cache?: ReturnType<typeof cache>;
   encoder: EmbeddingProvider;
   generator: (name: string) => LLMProvider;
 };
@@ -20,7 +22,7 @@ export async function chat(
   timings: Record<string, number>,
 ) {
   const start = performance.now();
-  const bot = await bots.byKey(apikey);
+  const bot = await bots.byKey(apikey, !!providers.cache);
   if (!bot?.ownerid || !bot._id) throw new AppError("BOT_NOT_FOUND");
   if (credential !== undefined && !/^[a-f0-9]{64}$/.test(credential))
     throw new AppError("FORBIDDEN");
@@ -41,11 +43,21 @@ export async function chat(
     output: ctx.output,
     embedding: ctx.embedding,
   }));
+  const partition = {
+    ...scope,
+    knowledgeVersion: bot.knowledgeVersion ?? 0,
+    embeddingVersion: "minilm-v1" as const,
+  };
+  const model = providers.cache
+    ? await providers.cache.resolve(partition, bot.configVersion ?? 0, () =>
+        bots.model(apikey, bot),
+      )
+    : bot.model;
   const { response, embedding } = await answer(
     {
       encoder: providers.encoder,
       retriever: createRetriever(sources),
-      generator: providers.generator(bot.model),
+      generator: providers.generator(model),
     },
     { ...scope, instructions: bot.prompt, message, history },
     timings,

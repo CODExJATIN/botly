@@ -97,3 +97,87 @@ it.each(["memory", "mongo", "qdrant"])("scoped %s lifecycle", async (kind) => {
   store.close();
   await expect(store.count(s)).rejects.toThrow();
 });
+import { cache, redisReady } from "../src/infrastructure/cache.js";
+import { redisConnection } from "../src/infrastructure/connections.js";
+import { Queue, Worker } from "bullmq";
+import { setTimeout as sleep } from "node:timers/promises";
+async function redis(queue) {
+  const password =
+    (queue ? process.env.QUEUE_KEY : process.env.CACHE_KEY) || key();
+  const address = process.env.QDRANT_KEY
+    ? "127.0.0.1:" + (queue ? 18372 : 18371)
+    : await start("redis:7.4.7-bookworm", 6379, {}, [
+        "redis-server",
+        "--requirepass",
+        password,
+        "--maxmemory",
+        "256mb",
+        "--maxmemory-policy",
+        queue ? "noeviction" : "allkeys-lru",
+        "--appendonly",
+        queue ? "yes" : "no",
+      ]);
+  const url = "redis://:" + password + "@" + address;
+  const client = redisConnection(url, queue ? "queue" : "cache", () => {});
+  await client.connect();
+  expect(await redisReady(client, queue)).toBe(true);
+  return { client, url };
+}
+it("validates cached configuration, expiry, invalidation and outage bypass", async () => {
+  const { client } = await redis(false);
+  const events = [];
+  const c = cache(client, key(), (e) => events.push(e));
+  try {
+    expect(await c.health()).toBe(true);
+    expect(await c.get(s, s, 0)).toBeNull();
+    await c.set(s, s, 0, "gemini");
+    expect((await c.get(s, s, 0)).model).toBe("gemini");
+    expect(await c.get(s, s, 1)).toBeNull();
+    await c.invalidate(s, s, 0);
+    await expect(c.set(s, s, 1, "x", 0)).rejects.toThrow();
+    await c.set(s, s, 1, "x", 1);
+    await sleep(1100);
+    expect(await c.get(s, s, 1)).toBeNull();
+    await c.set(s, s, 1, "x");
+    const original = client.get.bind(client);
+    client.get = async () => '{ "permissions":true }';
+    expect(await c.resolve(s, 1, async () => "new")).toBe("new");
+    client.get = original;
+    await sleep(20);
+    expect(await c.resolve(s, 1, async () => "old")).toBe("new");
+    expect(events).toEqual(
+      expect.arrayContaining(["hits", "misses", "errors"]),
+    );
+  } finally {
+    c.close();
+  }
+  expect(await c.resolve(s, 1, async () => "fallback")).toBe("fallback");
+});
+it("keeps one BullMQ job through queue restart", async () => {
+  const { client, url } = await redis(true);
+  const name = "smoke" + key();
+  const connection = { url };
+  const q = new Queue(name, { connection });
+  let worker;
+  try {
+    await q.add("test", {}, { jobId: "proof" });
+    if (!process.env.QDRANT_KEY) {
+      await sleep(1100);
+      await containers.at(-1).restart();
+    }
+    let completed = 0;
+    worker = new Worker(
+      name,
+      async () => {
+        completed++;
+      },
+      { connection },
+    );
+    await expect.poll(() => q.getCompletedCount(), { timeout: 10000 }).toBe(1);
+    expect(completed).toBe(1);
+  } finally {
+    await worker?.close();
+    await q.close();
+    client.disconnect();
+  }
+});
