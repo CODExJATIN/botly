@@ -4,6 +4,9 @@ import { createElement } from "react";
 import { render, fireEvent } from "@testing-library/react";
 import Widget from "botly-bots/dist/botly-bot.es.js";
 
+// jsdom omits scrollTo and React may run the widget effect during later cleanup.
+HTMLElement.prototype.scrollTo = vi.fn();
+
 test("published widget sends the public contract and displays the reply", async () => {
   const captured = {};
   class Transport {
@@ -31,9 +34,8 @@ test("published widget sends the public contract and displays the reply", async 
     }
   }
   vi.stubGlobal("XMLHttpRequest", Transport);
-  HTMLElement.prototype.scrollTo = vi.fn();
+  const view = render(createElement(Widget, { apikey: "example" }));
   try {
-    const view = render(createElement(Widget, { apikey: "example" }));
     const field = view.getByPlaceholderText("Type your message...");
     fireEvent.change(field, { target: { value: "hello" } });
     fireEvent.keyDown(field, { key: "Enter" });
@@ -45,7 +47,7 @@ test("published widget sends the public contract and displays the reply", async 
       body: { userMessage: "hello" },
     });
   } finally {
+    view.unmount();
     vi.unstubAllGlobals();
-    delete HTMLElement.prototype.scrollTo;
   }
 });

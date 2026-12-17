@@ -54,3 +54,10 @@ benchmarks/reports/candidate.*
 benchmarks/reports/reference.*
 benchmarks/reports/comparison.*
 benchmarks/reports/generation.*
+.data/
+
+benchmarks/reports/ingestion.json
+benchmarks/reports/ingestion-ui.json
+benchmarks/reports/ingestion-retrieval.json
+benchmarks/reports/ingestion-recovery.json
+benchmarks/reports/ingestion-chat.json

@@ -10,6 +10,9 @@ export default defineConfig({
       include: ["src/**/*.ts"],
       thresholds: {
         lines: 85,
+        "src/modules/ingestion/**/*.ts": { lines: 90 },
+        "src/modules/ingestion/{chunking,parsing}.ts": { lines: 95 },
+        "src/modules/ingestion/queue.ts": { lines: 90 },
         "src/infrastructure/**/*.ts": { lines: 90 },
         "src/modules/rag/**/*.ts": { lines: 90 },
       },

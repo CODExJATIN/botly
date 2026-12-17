@@ -15,6 +15,7 @@ COPY --from=build /app/node_modules ./node_modules
 COPY --from=build /app/.cache/minilm ./.cache/minilm
 COPY --from=build /app/dist ./dist
 COPY package.json ./
+RUN install -d -o node -g node -m 0700 /app/.data/ingestion
 USER node
 EXPOSE 8001
 HEALTHCHECK --interval=15s --timeout=4s --retries=4 CMD node -e "fetch('http://127.0.0.1:'+(process.env.PORT||8001)+'/health/ready').then(r=>process.exit(r.ok?0:1))"

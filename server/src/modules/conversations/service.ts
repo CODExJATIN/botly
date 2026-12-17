@@ -1,3 +1,5 @@
+import { env } from "../../config/env.js";
+import { publishedRetrieval } from "../ingestion/publication.js";
 import { retrieval } from "../../infrastructure/rollout.js";
 import type { Runtime } from "../../infrastructure/runtime.js";
 import type { cache } from "../../infrastructure/cache.js";
@@ -55,15 +57,24 @@ export async function chat(
         bots.model(apikey, bot),
       )
     : bot.model;
+  const legacy = retrieval(
+    providers.runtime,
+    partition,
+    sources,
+    bot.verifiedIndex,
+  );
   const { response, embedding } = await answer(
     {
       encoder: providers.encoder,
-      retriever: retrieval(
-        providers.runtime,
-        partition,
-        sources,
-        bot.verifiedIndex,
-      ),
+      retriever:
+        env.INGESTION_V2_ENABLED && bot.ingestionVersion
+          ? publishedRetrieval(
+              scope,
+              bot.ingestionVersion,
+              bot.ingestionDeleted ?? [],
+              legacy,
+            )
+          : legacy,
       generator: providers.generator(model),
     },
     { ...scope, instructions: bot.prompt, message, history },

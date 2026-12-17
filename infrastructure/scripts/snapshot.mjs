@@ -40,8 +40,30 @@ if (action === "save") {
     docs[c.collectionName] = await c.countDocuments();
   await mongoose.disconnect();
   const queue = new Redis(env.REDIS_QUEUE_URL);
-  const jobs = await queue.dbsize();
-  queue.disconnect();
+  // BullMQ creates expiring coordination keys. These are recreated after restore.
+  const keys = new Set();
+  let cursor = "0";
+  try {
+    do {
+      const [next, names] = await queue.scan(cursor, "COUNT", 256);
+      cursor = next;
+      if (!names.length) continue;
+      const batch = queue.pipeline();
+      for (const name of names) batch.pttl(name);
+      const ttl = await batch.exec();
+      names.forEach((name, index) => {
+        const result = ttl[index];
+        if (result[0]) throw Error("Queue state could not be verified");
+        if (result[1] === -1) keys.add(name);
+      });
+    } while (cursor !== "0");
+  } finally {
+    queue.disconnect();
+  }
+  const jobs = keys.size;
+  const queueIds = createHash("sha256")
+    .update(JSON.stringify([...keys].sort()))
+    .digest("hex");
   const sources = [];
   let offset;
   do {
@@ -64,6 +86,7 @@ if (action === "save") {
     JSON.stringify({
       docs,
       jobs,
+      queueIds,
       vectors: sources.length,
       ids: createHash("sha256").update(JSON.stringify(sources)).digest("hex"),
     }),

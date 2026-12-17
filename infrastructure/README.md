@@ -47,3 +47,17 @@ Manual dispatch runs 100K separately. EC2 stays disabled.
 
 Use `docker compose --profile monitoring up -d` for internal Prometheus and
 Grafana at localhost:3300. Set an independent GRAFANA_PASSWORD first.
+
+## Phase 3 ingestion
+
+Enable `INGESTION_V2_ENABLED=true` and `INGESTION_DASHBOARD_ENABLED=true`
+in the runtime environment. Start the separate worker with
+`docker compose --profile ingestion up -d --build`. Both processes share a
+private upload volume. The worker uses the local MiniLM model and the dedicated
+queue Redis. The dashboard can resume polling persisted jobs after a reload.
+
+Pause admissions and drain the worker before backup or rollback. The encrypted
+backup includes the upload volume. Restore into an isolated project and verify
+the backup before starting workers. Use the operator metrics to watch job
+failures, progress and worker availability. Roll back to existing knowledge by
+disabling the ingestion flags and recreating the API after draining work.

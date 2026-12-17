@@ -1,3 +1,4 @@
+import { ingestionRoutes } from "./modules/ingestion/routes.js";
 import swagger from "swagger-ui-express";
 import { openapi } from "./openapi.js";
 import express from "express";
@@ -38,13 +39,21 @@ export function createApp(
       next();
     },
     cookieParser(),
-    express.json({ limit: "16kb" }),
+    (req, res, next) => {
+      const limit =
+        env.INGESTION_V2_ENABLED &&
+        /^\/bots\/[^/]+\/knowledge\/sources(?:\/[^/]+)?$/.test(req.path)
+          ? env.INGESTION_MAX_FILE_SIZE_MB * 1024 ** 2
+          : "16kb";
+      express.json({ limit })(req, res, next);
+    },
   );
   app.use("/frontend-api/auth", auth);
   app.use(
     "/frontend-api",
     requireSession,
     botRoutes(providers.encoder),
+    ingestionRoutes(),
     dashboardRoutes(owner),
   );
   app.use(

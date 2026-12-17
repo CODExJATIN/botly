@@ -359,6 +359,87 @@ for (const path of ["/health/dependencies", "/metrics"])
       },
     },
   };
+const ingestionBase = "/frontend-api/bots/{botId}";
+for (const [method, path, summary, code] of [
+  ["get", "/knowledge/sources", "List knowledge sources", 200],
+  ["post", "/knowledge/sources", "Submit knowledge", 202],
+  ["get", "/knowledge/sources/{sourceId}", "Read source metadata", 200],
+  ["put", "/knowledge/sources/{sourceId}", "Replace knowledge source", 202],
+  ["delete", "/knowledge/sources/{sourceId}", "Remove knowledge source", 204],
+  ["get", "/ingestion/jobs", "List ingestion jobs", 200],
+  ["get", "/ingestion/jobs/{jobId}", "Read ingestion progress", 200],
+  ["post", "/ingestion/jobs/{jobId}/retry", "Retry ingestion job", 200],
+  ["post", "/ingestion/jobs/{jobId}/cancel", "Cancel ingestion job", 200],
+  ["get", "/knowledge/versions", "List knowledge versions", 200],
+  [
+    "post",
+    "/knowledge/versions/{version}/rollback",
+    "Roll back knowledge",
+    200,
+  ],
+] as const) {
+  const full = ingestionBase + path;
+  const upload = code === 202;
+  const parameters: Schema[] = [...full.matchAll(/\{(\w+)\}/g)].map(
+    ([, name]) => ({
+      name,
+      in: "path",
+      required: true,
+      schema: name === "version" ? { type: "integer", minimum: 1 } : string,
+    }),
+  );
+  if (upload)
+    parameters.push({
+      name: "Idempotency-Key",
+      in: "header",
+      schema: { type: "string", maxLength: 128 },
+    });
+  paths[full] = {
+    ...paths[full],
+    [method]: {
+      summary,
+      security: [{ session: [] }],
+      parameters,
+      ...(upload
+        ? {
+            requestBody: {
+              required: true,
+              content: {
+                ...json(array(object({ input: string, output: string }))),
+                "multipart/form-data": {
+                  schema: object({
+                    file: { type: "string", format: "binary" },
+                  }),
+                },
+              },
+            },
+          }
+        : {}),
+      responses: {
+        [code]: {
+          description: summary,
+          ...(code === 204
+            ? {}
+            : {
+                content: json(
+                  upload
+                    ? object({ jobId: string })
+                    : { type: ["object", "array"] },
+                ),
+              }),
+        },
+        400: error,
+        401: error,
+        403: error,
+        404: error,
+        409: error,
+        413: error,
+        429: error,
+        503: error,
+      },
+    },
+  };
+}
 export const openapi = {
   openapi: "3.1.0",
   info: {

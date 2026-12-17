@@ -16,7 +16,7 @@ const partition = z.object({
   tenantId: id,
   botId: id,
   knowledgeVersion: z.number().int().nonnegative(),
-  embeddingVersion: z.literal("minilm-v1"),
+  embeddingVersion: z.enum(["minilm-v1", "minilm-qa-v1"]),
 });
 export type Partition = z.infer<typeof partition>;
 const fields = Object.keys(partition.shape) as (keyof Partition)[];
@@ -44,8 +44,14 @@ type Hit = { payload: Payload; score: number };
 export interface VectorStore {
   init(): Promise<void>;
   upsert(s: Partition, p: Point | Point[]): Promise<void>;
-  search(s: Partition, v: number[], limit: number): Promise<Hit[]>;
+  search(
+    s: Partition,
+    v: number[],
+    limit: number,
+    excluded?: string[],
+  ): Promise<Hit[]>;
   count(s: Partition): Promise<number>;
+  deleteVersion(s: Partition): Promise<void>;
   deleteSource(s: Partition, source: string): Promise<void>;
   deleteBot(s: Partition): Promise<void>;
   health(): Promise<boolean>;
@@ -143,11 +149,16 @@ export function qdrant(config: Settings) {
         10000,
       );
     },
-    async find(f: Filter, v: number[], limit: number) {
+    async find(f: Filter, v: number[], limit: number, excluded: string[] = []) {
       const data = await gate.run(
         () =>
           client.query(name, {
-            filter: filter(f),
+            filter: {
+              ...filter(f),
+              must_not: excluded.length
+                ? [{ key: "sourceId", match: { any: excluded } }]
+                : undefined,
+            },
             using: "dense",
             query: v,
             limit,
@@ -161,6 +172,38 @@ export function qdrant(config: Settings) {
         payload: p.payload as Payload,
         score: p.score,
       }));
+    },
+    async *manifest(s: Partition) {
+      let offset: string | number | undefined;
+      do {
+        const page = await gate.run(
+          () =>
+            client.scroll(name, {
+              filter: filter(where(s)),
+              limit: 256,
+              offset,
+              with_payload: true,
+              with_vector: false,
+            }),
+          2000,
+        );
+        for (const row of page.points) {
+          const p = payload.safeParse(row.payload);
+          if (
+            !p.success ||
+            uuid(p.data) !== row.id ||
+            hash(p.data.content) !== p.data.contentHash
+          )
+            throw new AppError("CONFLICT", "Invalid indexed point");
+          authorize(s, p.data);
+          yield p.data;
+        }
+        const next = page.next_page_offset;
+        if (next == null) break;
+        if (typeof next !== "string" && typeof next !== "number")
+          throw new AppError("CONFLICT");
+        offset = next;
+      } while (true);
     },
     async count(f: Filter) {
       return (
@@ -218,8 +261,15 @@ export function reference(mongo = false) {
         else rows.set(key, structuredClone(p));
       }
     },
-    async find(f: Partition, v: number[], limit: number) {
-      const data = await list(f);
+    async find(
+      f: Partition,
+      v: number[],
+      limit: number,
+      excluded: string[] = [],
+    ) {
+      const data = (await list(f)).filter(
+        (row) => !excluded.includes(row.payload.sourceId),
+      );
       const results = await createRetriever(
         data.map(({ payload: p, vector }, i) => ({
           ...f,
@@ -281,17 +331,20 @@ export function scoped(db: Backend, owner: Partition, batch = 64): VectorStore {
       for (let i = 0; i < points.length; i += batch)
         await db.put(points.slice(i, i + batch));
     },
-    async search(s, v, limit) {
+    async search(s, v, limit, excluded) {
       const f = verify(s);
       checkVector(v);
       if (!Number.isInteger(limit) || limit < 1 || limit > 100)
         throw new AppError("VALIDATION_ERROR");
-      const hits = await db.find(f, v, limit);
+      const hits = await db.find(f, v, limit, excluded);
       for (const h of hits) validate(bound, h.payload);
       return hits;
     },
     async count(s) {
       return db.count(verify(s));
+    },
+    async deleteVersion(s) {
+      await db.remove(verify(s));
     },
     async deleteSource(s, source) {
       const f = verify(s);

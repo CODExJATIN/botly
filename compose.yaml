@@ -22,13 +22,16 @@ services:
     cpus: ${API_CPUS:-2}
     mem_limit: ${API_LIMIT:-1536m}
     stop_grace_period: 25s
-    environment:
+    volumes: [ingestion:/app/.data/ingestion]
+    environment: &api-environment
       NODE_ENV: development
       CORS_ORIGIN: ${CORS_ORIGIN:?}
       MONGODB_URL: mongodb://botly:${MONGO_PASSWORD:?}@mongo:27017/botly?authSource=admin
       JWT_SECRET: ${JWT_SECRET:?}
       OPERATOR_TOKEN: ${OPERATOR_TOKEN:?}
       METRICS_ENABLED: "true"
+      INGESTION_V2_ENABLED: ${INGESTION_V2_ENABLED:-false}
+      INGESTION_DASHBOARD_ENABLED: ${INGESTION_DASHBOARD_ENABLED:-false}
       VECTOR_PROVIDER: ${VECTOR_PROVIDER:-legacy}
       VECTOR_FALLBACK_ENABLED: ${VECTOR_FALLBACK_ENABLED:-false}
       QDRANT_ENABLED: "true"
@@ -51,6 +54,20 @@ services:
     healthcheck:
       <<: *probe
       test: [CMD, node, -e, "fetch('http://localhost:8001/health/ready').then(r=>process.exit(r.ok?0:1))"]
+  worker:
+    profiles: [ingestion]
+    image: botly:foundation
+    command: [node, dist/ingestion-worker.js]
+    networks: [data]
+    stop_grace_period: 20s
+    mem_limit: ${WORKER_LIMIT:-1536m}
+    cpus: ${WORKER_CPUS:-2}
+    environment:
+      <<: *api-environment
+      INGESTION_WORKER_ENABLED: "true"
+    volumes: [ingestion:/app/.data/ingestion]
+    depends_on:
+      api: {condition: service_healthy}
   mongo:
     image: mongo:8.0.16
     networks: [data]
@@ -104,6 +121,7 @@ networks:
   data: {internal: true}
   edge: {}
 volumes:
+  ingestion: {}
   mongo: {}
   vectors: {}
   jobs: {}

@@ -40,3 +40,50 @@ export function miniLM(path: string, load = initialize): EmbeddingProvider {
     },
   };
 }
+
+export async function ingestionEncoder(path: string) {
+  const { pipeline } = await import("@huggingface/transformers");
+  const encoder = await pipeline("feature-extraction", resolve(path), {
+    dtype: "q8",
+    local_files_only: true,
+    session_options: { intraOpNumThreads: 1 },
+  });
+  const configured = [
+    256,
+    Number(encoder.tokenizer.model_max_length),
+    Number(encoder.model.config.max_position_embeddings),
+  ];
+  const limit = Math.min(
+    ...configured.filter((x) => Number.isSafeInteger(x) && x > 0),
+  );
+  const count = (text: string) =>
+    encoder.tokenizer.encode(text, { add_special_tokens: true }).length;
+  return {
+    count,
+    limit,
+    async batch(texts: string[]) {
+      if (texts.some((text) => count(text) > limit))
+        throw new AppError(
+          "VALIDATION_ERROR",
+          "Embedding input exceeds model limits",
+        );
+      try {
+        const out = await encoder(texts, { pooling: "mean", normalize: true });
+        const result = out.tolist() as number[][];
+        if (
+          result.length !== texts.length ||
+          result.some(
+            (v) =>
+              v.length !== 384 ||
+              !v.every(Number.isFinite) ||
+              Math.abs(Math.hypot(...v) - 1) > 0.001,
+          )
+        )
+          throw new Error("Invalid vectors");
+        return result;
+      } catch {
+        throw new AppError("EMBEDDING_FAILED");
+      }
+    },
+  };
+}

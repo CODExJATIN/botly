@@ -5,3 +5,9 @@ services:
         - action: rebuild
           path: ./server/src
           ignore: [".env*"]
+    environment:
+      INGESTION_V2_ENABLED: "true"
+      INGESTION_DASHBOARD_ENABLED: "true"
+  worker:
+    environment:
+      INGESTION_V2_ENABLED: "true"

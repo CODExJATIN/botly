@@ -9,12 +9,21 @@ dc --profile monitoring config -q
 dc -f compose.yaml -f compose.dev.yaml config -q
 dc -f compose.yaml -f compose.prod.yaml config -q
 dc pull mongo queue cache qdrant
+export API_PORT=18417
+export CORS_ORIGIN=http://localhost:3000,http://127.0.0.1:3217
+export INGESTION_V2_ENABLED=true
+export INGESTION_DASHBOARD_ENABLED=true
 dc up -d --no-build --wait --wait-timeout 30 || { dc logs api | grep -E "Invalid configuration fields|initialization failed|Could not bind" || true; exit 1; }
-trap 'dc down -v' EXIT
+cleanup(){
+ if [[ -n ${web_pid:-} ]]; then kill "$web_pid" || true; fi
+ dc --profile ingestion down -v
+}
+trap cleanup EXIT
 set -a
 source .env
 set +a
-url=http://127.0.0.1:8001
+export CORS_ORIGIN=http://localhost:3000,http://127.0.0.1:3217
+url=http://127.0.0.1:18417
 probe(){
  curl -fsS -H "Authorization: Bearer $OPERATOR_TOKEN" "$url/health/dependencies" | jq -e ".services.$1.ok == $2" >/dev/null
 }
@@ -49,6 +58,19 @@ const db=scoped(qdrant(env),s)
 await db.init()
 await db.upsert(s,{vector:Array(384).fill(1),payload:{...s,sourceId:"source",chunkId:"0",sourceType:"faq",content:"test",title:"test",contentHash:hash("test"),createdAt:new Date().toISOString()}})
 JS
+dc --profile ingestion up -d --no-build worker
+for attempt in $(seq 1 30); do
+ if curl -fsS -H "Authorization: Bearer $OPERATOR_TOKEN" "$url/metrics" | grep -q '^botly_ingestion_worker_available 1$'; then break; fi
+ if [[ $attempt == 30 ]]; then dc logs worker; exit 1; fi
+ sleep 1
+done
+(cd client && exec node_modules/.bin/next start -H 127.0.0.1 -p 3217) > /tmp/botly-phase3-next.log 2>&1 &
+web_pid=$!
+curl --retry 15 --retry-delay 1 --retry-all-errors -fsS http://127.0.0.1:3217/frontend-api/auth/config
+node client/scripts/smoke-ingestion.mjs > "$report/ingestion-ui.json"
+INGESTION_API_ORIGIN="$url" node server/benchmarks/ingestion.mjs > "$report/ingestion.json"
+INGESTION_API_ORIGIN="$url" node server/benchmarks/ingestion-recovery.mjs > "$report/ingestion-recovery.json"
+dc --profile ingestion stop -t 20 worker
 export BACKUP_DIR="$(mktemp -d)"
 export BACKUP_KEY_FILE="$(mktemp)"
 openssl rand -hex 32 > "$BACKUP_KEY_FILE"
