@@ -44,8 +44,14 @@ type Hit = { payload: Payload; score: number };
 export interface VectorStore {
   init(): Promise<void>;
   upsert(s: Partition, p: Point | Point[]): Promise<void>;
-  search(s: Partition, v: number[], limit: number): Promise<Hit[]>;
+  search(
+    s: Partition,
+    v: number[],
+    limit: number,
+    excluded?: string[],
+  ): Promise<Hit[]>;
   count(s: Partition): Promise<number>;
+  deleteVersion(s: Partition): Promise<void>;
   deleteSource(s: Partition, source: string): Promise<void>;
   deleteBot(s: Partition): Promise<void>;
   health(): Promise<boolean>;
@@ -143,11 +149,16 @@ export function qdrant(config: Settings) {
         10000,
       );
     },
-    async find(f: Filter, v: number[], limit: number) {
+    async find(f: Filter, v: number[], limit: number, excluded: string[] = []) {
       const data = await gate.run(
         () =>
           client.query(name, {
-            filter: filter(f),
+            filter: {
+              ...filter(f),
+              must_not: excluded.length
+                ? [{ key: "sourceId", match: { any: excluded } }]
+                : undefined,
+            },
             using: "dense",
             query: v,
             limit,
@@ -218,8 +229,15 @@ export function reference(mongo = false) {
         else rows.set(key, structuredClone(p));
       }
     },
-    async find(f: Partition, v: number[], limit: number) {
-      const data = await list(f);
+    async find(
+      f: Partition,
+      v: number[],
+      limit: number,
+      excluded: string[] = [],
+    ) {
+      const data = (await list(f)).filter(
+        (row) => !excluded.includes(row.payload.sourceId),
+      );
       const results = await createRetriever(
         data.map(({ payload: p, vector }, i) => ({
           ...f,
@@ -281,17 +299,20 @@ export function scoped(db: Backend, owner: Partition, batch = 64): VectorStore {
       for (let i = 0; i < points.length; i += batch)
         await db.put(points.slice(i, i + batch));
     },
-    async search(s, v, limit) {
+    async search(s, v, limit, excluded) {
       const f = verify(s);
       checkVector(v);
       if (!Number.isInteger(limit) || limit < 1 || limit > 100)
         throw new AppError("VALIDATION_ERROR");
-      const hits = await db.find(f, v, limit);
+      const hits = await db.find(f, v, limit, excluded);
       for (const h of hits) validate(bound, h.payload);
       return hits;
     },
     async count(s) {
       return db.count(verify(s));
+    },
+    async deleteVersion(s) {
+      await db.remove(verify(s));
     },
     async deleteSource(s, source) {
       const f = verify(s);

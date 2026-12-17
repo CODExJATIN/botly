@@ -38,6 +38,7 @@ export type Job = Scope & {
   leaseUntil?: Date;
   candidate?: number;
   base?: number;
+  epoch?: number;
   error?: string;
   operation: "create" | "replace";
 };
@@ -54,6 +55,7 @@ export type Version = Scope & {
   jobId: string;
   sources: { sourceId: string; revision: number }[];
   verified: boolean;
+  publishedAt?: Date;
   count: number;
   digest: string;
   createdAt: Date;
