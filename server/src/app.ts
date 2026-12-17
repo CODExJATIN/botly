@@ -21,8 +21,9 @@ export function createApp(
   app.get("/openapi.json", (_req, res) => res.json(openapi));
   app.use("/docs", swagger.serve, swagger.setup(openapi));
   app.get("/health/live", (_req, res) => res.json({ ok: true }));
-  app.get("/health/ready", (_req, res) => {
-    const ok = isReady();
+  providers.runtime?.routes(app);
+  app.get("/health/ready", async (_req, res) => {
+    const ok = providers.runtime ? await providers.runtime.ready() : isReady();
     res.status(ok ? 200 : 503).json({ ok });
   });
   app.use(

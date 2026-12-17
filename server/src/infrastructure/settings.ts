@@ -31,7 +31,7 @@ export const infrastructure = {
   METRICS_ENABLED: flag,
   OPERATOR_TOKEN: z.string().min(32).optional(),
 };
-const schema = z.object(infrastructure);
+export const schema = z.object(infrastructure);
 export type Settings = z.infer<typeof schema>;
 export function validate(v: Settings, ctx: z.RefinementCtx) {
   const require = (ok: unknown, field: keyof Settings) => {

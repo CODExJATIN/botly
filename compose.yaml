@@ -15,6 +15,7 @@ x-redis: &redis
 services:
   api:
     build: ./server
+    image: botly:foundation
     networks: [data, edge]
     ports: ["127.0.0.1:${API_PORT:-8001}:8001"]
     cpus: ${API_CPUS:-2}

@@ -348,6 +348,17 @@ for (const route of ["live", "ready"])
     object({ ok: { type: "boolean" } }),
     "public",
   );
+for (const path of ["/health/dependencies", "/metrics"])
+  paths[path] = {
+    get: {
+      security: [{ operator: [] }],
+      responses: {
+        200: { description: "Operator diagnostics" },
+        403: { description: "Forbidden" },
+        404: { description: "Disabled" },
+      },
+    },
+  };
 export const openapi = {
   openapi: "3.1.0",
   info: {
@@ -358,6 +369,7 @@ export const openapi = {
   },
   components: {
     securitySchemes: {
+      operator: { type: "http", scheme: "bearer" },
       session: { type: "apiKey", in: "cookie", name: "botly_session" },
       botKey: { type: "apiKey", in: "header", name: "apikey" },
     },

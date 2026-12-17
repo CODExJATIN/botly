@@ -1,3 +1,4 @@
+import { runtime } from "./infrastructure/runtime.js";
 import { createApp } from "./app.js";
 import { env } from "./config/env.js";
 import { connect, disconnect } from "./config/database.js";
@@ -7,18 +8,19 @@ await connect().catch(() => {
   logger.error("Database initialization failed");
   process.exit(1);
 });
-const server = createApp(providers).listen(
-  env.PORT,
-  env.HOST,
-  (error?: Error) => {
-    if (error) {
-      logger.error({ port: env.PORT }, "Could not bind HTTP listener");
-      void disconnect().finally(() => process.exit(1));
-      return;
-    }
-    logger.info({ port: env.PORT }, "Listening");
-  },
-);
+const services = runtime(env);
+const server = createApp({
+  ...providers,
+  runtime: services,
+  cache: services.cache,
+}).listen(env.PORT, env.HOST, (error?: Error) => {
+  if (error) {
+    logger.error({ port: env.PORT }, "Could not bind HTTP listener");
+    void disconnect().finally(() => process.exit(1));
+    return;
+  }
+  logger.info({ port: env.PORT }, "Listening");
+});
 function shutdown() {
   const deadline = setTimeout(() => {
     server.closeAllConnections();
@@ -26,6 +28,7 @@ function shutdown() {
   }, 20000);
   deadline.unref();
   server.close(async () => {
+    services.close();
     await disconnect();
     clearTimeout(deadline);
   });

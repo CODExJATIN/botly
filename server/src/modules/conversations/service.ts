@@ -1,3 +1,4 @@
+import type { Runtime } from "../../infrastructure/runtime.js";
 import type { cache } from "../../infrastructure/cache.js";
 import { createHash, randomBytes } from "node:crypto";
 import { bots } from "../bots/index.js";
@@ -10,6 +11,7 @@ import {
 import { AppError } from "../../shared/errors.js";
 import { recent, record } from "./repository.js";
 export type Providers = {
+  runtime?: Runtime;
   cache?: ReturnType<typeof cache>;
   encoder: EmbeddingProvider;
   generator: (name: string) => LLMProvider;

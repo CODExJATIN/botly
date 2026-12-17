@@ -184,3 +184,51 @@ it("keeps one BullMQ job through queue restart", async () => {
 it("rejects invalid Qdrant credentials", async () => {
   expect(await qdrant({ ...cfg, QDRANT_API_KEY: key() }).health()).toBe(false);
 });
+import { runtime } from "../src/infrastructure/runtime.js";
+import request from "supertest";
+import express from "express";
+it("restricts probes, measures dependency status and closes clients", async () => {
+  const a = await redis(false),
+    b = await redis(true);
+  a.client.disconnect();
+  b.client.disconnect();
+  const token = key();
+  const services = runtime({
+    ...cfg,
+    NODE_ENV: "test",
+    VECTOR_PROVIDER: "qdrant",
+    QDRANT_ENABLED: true,
+    REDIS_CACHE_ENABLED: true,
+    BOT_CONFIG_CACHE_ENABLED: true,
+    REDIS_CACHE_URL: a.url,
+    REDIS_QUEUE_ENABLED: true,
+    REDIS_QUEUE_URL: b.url,
+    OPERATOR_TOKEN: token,
+    METRICS_ENABLED: true,
+  });
+  const app = express();
+  services.routes(app);
+  const api = request(app);
+  try {
+    await api.get("/metrics").expect(403);
+    await api.get("/health/dependencies").expect(403);
+    expect(await services.ready()).toBe(true);
+    const get = (path) => api.get(path).set("Authorization", "Bearer " + token);
+    await expect
+      .poll(async () => (await get("/health/dependencies")).body.degraded)
+      .toBe(false);
+    await services.cache.get(s, s, 22);
+    const response = await get("/metrics").expect(200);
+    expect(response.text).toContain("botly_dependency_available");
+    expect(response.text).not.toContain(token);
+  } finally {
+    services.close();
+  }
+  expect(
+    (
+      await api
+        .get("/health/dependencies")
+        .set("Authorization", "Bearer " + token)
+    ).body.degraded,
+  ).toBe(true);
+});
