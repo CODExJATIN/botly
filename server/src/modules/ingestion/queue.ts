@@ -29,12 +29,34 @@ export function ingestionQueue(
   queue.on("error", () =>
     logger.warn("Ingestion dispatch temporarily unavailable"),
   );
+  const workerKey = "heartbeat/" + randomUUID();
   let busy = false;
   let closed = false;
   const dispatch = async () => {
     if (closed || busy) return;
     busy = true;
     try {
+      await jobs.updateMany(
+        {
+          status: { $in: ["processing", "verifying"] },
+          leaseUntil: { $lte: new Date() },
+          attempt: { $gte: env.INGESTION_MAX_ATTEMPTS },
+        },
+        {
+          $set: {
+            status: "failed",
+            error: "WORKER_INTERRUPTED",
+            updatedAt: new Date(),
+          },
+          $unset: { lease: "", leaseUntil: "" },
+        },
+      );
+      if (worker.isRunning())
+        await store().locks.updateOne(
+          { _id: workerKey },
+          { $set: { token: workerKey, until: new Date(Date.now() + 5000) } },
+          { upsert: true },
+        );
       for (const job of await jobs
         .find(due(new Date()))
         .sort({ nextRun: 1 })
@@ -89,6 +111,7 @@ export function ingestionQueue(
             {
               $set: {
                 status: "processing",
+                startedAt: now,
                 lease,
                 leaseUntil: new Date(+now + leaseDuration),
                 updatedAt: now,
@@ -184,6 +207,7 @@ export function ingestionQueue(
     try {
       await worker.close();
       await queue.close();
+      await store().locks.deleteOne({ _id: workerKey });
     } finally {
       clearTimeout(deadline);
     }

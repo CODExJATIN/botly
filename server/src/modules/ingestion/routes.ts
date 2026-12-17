@@ -18,10 +18,11 @@ import { admit, owned } from "./admission.js";
 import type { Format, Scope } from "./store.js";
 
 export const ingestionPath = "/bots/:botId";
-export const blobs = blobStorage(
-  env.INGESTION_BLOB_DIR,
-  env.INGESTION_MAX_FILE_SIZE_MB * 1024 ** 2,
-);
+const blobs = () =>
+  blobStorage(
+    env.INGESTION_BLOB_DIR,
+    env.INGESTION_MAX_FILE_SIZE_MB * 1024 ** 2,
+  );
 export function ingestionRoutes() {
   const router = Router();
   if (!env.INGESTION_V2_ENABLED) return router;
@@ -49,7 +50,7 @@ export function ingestionRoutes() {
           file.originalname.length > 200
         )
           return done(new AppError("VALIDATION_ERROR"));
-        void blobs
+        void blobs()
           .put(file.stream)
           .then(
             (result) =>
@@ -58,7 +59,9 @@ export function ingestionRoutes() {
           );
       },
       _removeFile(_req, file, done) {
-        void blobs.delete(file.filename).then(() => done(null), done);
+        void blobs()
+          .delete(file.filename)
+          .then(() => done(null), done);
       },
     },
   }).single("file");
@@ -152,7 +155,7 @@ const submit: import("express").RequestHandler = async (req, res) => {
     const format: Format = req.file
       ? (req.file.originalname.split(".").at(-1)!.toLowerCase() as Format)
       : "faq";
-    stored ??= await blobs.put(
+    stored ??= await blobs().put(
       Readable.from([JSON.stringify(manual.parse(req.body))]),
     );
     const name = req.file?.originalname ?? "Manual FAQs";
@@ -168,11 +171,11 @@ const submit: import("express").RequestHandler = async (req, res) => {
       key,
       z.string().uuid().optional().parse(req.params.sourceId),
     );
-    if (job.replayed) await blobs.delete(stored.blob);
+    if (job.replayed) await blobs().delete(stored.blob);
     res.status(202).json({ jobId: job.jobId });
   } catch (error) {
     if (stored && (error instanceof AppError || error instanceof z.ZodError))
-      await blobs.delete(stored.blob);
+      await blobs().delete(stored.blob);
     throw error;
   }
 };

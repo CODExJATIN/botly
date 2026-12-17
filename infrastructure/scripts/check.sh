@@ -9,8 +9,10 @@ dc --profile monitoring config -q
 dc -f compose.yaml -f compose.dev.yaml config -q
 dc -f compose.yaml -f compose.prod.yaml config -q
 dc pull mongo queue cache qdrant
+export INGESTION_V2_ENABLED=true
+export INGESTION_DASHBOARD_ENABLED=true
 dc up -d --no-build --wait --wait-timeout 30 || { dc logs api | grep -E "Invalid configuration fields|initialization failed|Could not bind" || true; exit 1; }
-trap 'dc down -v' EXIT
+trap 'dc --profile ingestion down -v' EXIT
 set -a
 source .env
 set +a
@@ -49,6 +51,14 @@ const db=scoped(qdrant(env),s)
 await db.init()
 await db.upsert(s,{vector:Array(384).fill(1),payload:{...s,sourceId:"source",chunkId:"0",sourceType:"faq",content:"test",title:"test",contentHash:hash("test"),createdAt:new Date().toISOString()}})
 JS
+dc --profile ingestion up -d --no-build worker
+for attempt in $(seq 1 30); do
+ if curl -fsS -H "Authorization: Bearer $OPERATOR_TOKEN" "$url/metrics" | grep -q '^botly_ingestion_worker_available 1$'; then break; fi
+ if [[ $attempt == 30 ]]; then dc logs worker; exit 1; fi
+ sleep 1
+done
+node server/benchmarks/ingestion.mjs > "$report/ingestion.json"
+dc --profile ingestion stop -t 20 worker
 export BACKUP_DIR="$(mktemp -d)"
 export BACKUP_KEY_FILE="$(mktemp)"
 openssl rand -hex 32 > "$BACKUP_KEY_FILE"

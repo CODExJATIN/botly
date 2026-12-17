@@ -55,3 +55,5 @@ benchmarks/reports/reference.*
 benchmarks/reports/comparison.*
 benchmarks/reports/generation.*
 .data/
+
+benchmarks/reports/ingestion.json

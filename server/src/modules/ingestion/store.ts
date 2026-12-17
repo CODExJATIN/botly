@@ -31,6 +31,9 @@ export type Job = Scope & {
   totalChunks: number;
   processedChunks: number;
   duplicatesSkipped: number;
+  startedAt?: Date;
+  stageMs?: Record<string, number>;
+  batchMs?: number;
   nextRun: Date;
   createdAt: Date;
   updatedAt: Date;

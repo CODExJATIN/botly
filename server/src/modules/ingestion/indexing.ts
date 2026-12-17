@@ -24,6 +24,13 @@ export function vectorIndex(scope: Scope, knowledgeVersion: number) {
   backend ??= qdrant(env);
   return { partition, db: scoped(backend, partition, 64) };
 }
+export function warmEncoder() {
+  encoder ??= ingestionEncoder(env.MODEL_PATH).catch(() => {
+    encoder = undefined;
+    throw new AppError("EMBEDDING_FAILED");
+  });
+  return encoder;
+}
 export async function buildIndex(
   job: Job,
   version: number,
@@ -34,9 +41,19 @@ export async function buildIndex(
   const scope = { tenantId: job.tenantId, botId: job.botId };
   const claim = { ...scope, jobId: job.jobId, lease: job.lease };
   const { chunks, versions, sources, jobs } = store();
+  let stageStarted = performance.now();
+  let stageName = "parse";
+  let batchMs = 0;
+  const stageMs: Record<string, number> = {};
   const stage = async (fields: Partial<Job>) => {
     await assertClaim();
-    await jobs.updateOne(claim, { $set: { ...fields, updatedAt: new Date() } });
+    const now = performance.now();
+    stageMs[stageName] = (stageMs[stageName] ?? 0) + now - stageStarted;
+    stageStarted = now;
+    stageName = fields.stage ?? stageName;
+    await jobs.updateOne(claim, {
+      $set: { ...fields, stageMs, batchMs, updatedAt: new Date() },
+    });
   };
   const { db, partition } = vectorIndex(scope, version);
   initialization ??= db.init().catch((error) => {
@@ -67,11 +84,7 @@ export async function buildIndex(
       : env.INGESTION_MAX_RECORDS,
   );
   await stage({ stage: "chunk", progress: 10 });
-  encoder ??= ingestionEncoder(env.MODEL_PATH).catch(() => {
-    encoder = undefined;
-    throw new AppError("EMBEDDING_FAILED");
-  });
-  const model = await encoder;
+  const model = await warmEncoder();
   const createdAt = job.createdAt;
   const incoming = chunkSections(
     sections,
@@ -100,6 +113,21 @@ export async function buildIndex(
     ...incoming,
   ];
   const manifest = hash(JSON.stringify(all.map((x) => x.chunkId).sort()));
+  await versions.updateOne(
+    { ...scope, version },
+    {
+      $setOnInsert: {
+        base,
+        jobId: job.jobId,
+        sources: [],
+        verified: false,
+        count: 0,
+        digest: "",
+        createdAt: new Date(),
+      },
+    },
+    { upsert: true },
+  );
   await stage({ stage: "embedding", totalChunks: all.length, progress: 15 });
   let processed = 0;
   let duplicates = 0;
@@ -125,9 +153,11 @@ export async function buildIndex(
       if (reuse?.vector) known.set(chunk.hash, reuse.vector);
       else missing.set(chunk.hash, chunk.embeddingInput);
     }
+    const batchStarted = performance.now();
     const vectors = missing.size
       ? await model.batch([...missing.values()])
       : [];
+    if (missing.size) batchMs += performance.now() - batchStarted;
     [...missing.keys()].forEach((key, index) => known.set(key, vectors[index]));
     duplicates += batch.length - missing.size;
     for (const chunk of batch) chunk.vector = known.get(chunk.hash)!;
