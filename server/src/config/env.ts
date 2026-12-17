@@ -1,9 +1,14 @@
+import { infrastructure, validate } from "../infrastructure/settings.js";
 import { z } from "zod";
 import { config } from "dotenv";
 if (process.env.NODE_ENV !== "test") config({ path: "src/.env", quiet: true });
-const key = z.string().trim().min(1).optional();
+const key = z.preprocess(
+  (v) => (v === "" ? undefined : v),
+  z.string().trim().min(1).optional(),
+);
 const schema = z
   .object({
+    ...infrastructure,
     NODE_ENV: z
       .enum(["production", "development", "test"])
       .default("development"),
@@ -34,6 +39,7 @@ const schema = z
     MODEL_PATH: z.string().min(1).default(".cache/minilm"),
   })
   .superRefine((v, ctx) => {
+    validate(v, ctx);
     const fields = {
       gemini: "GEMINI_API_KEY",
       mistral: "MISTRAL_API_KEY",
