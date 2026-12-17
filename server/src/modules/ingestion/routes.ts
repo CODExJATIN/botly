@@ -1,3 +1,12 @@
+import {
+  controlJob,
+  jobById,
+  jobView,
+  listSources,
+  listVersions,
+} from "./control.js";
+import { deleteSource, rollback } from "./publication.js";
+import { store } from "./store.js";
 import { Router } from "express";
 import multer from "multer";
 import { Readable } from "node:stream";
@@ -55,6 +64,75 @@ export function ingestionRoutes() {
   }).single("file");
   router.post(ingestionPath + "/knowledge/sources", upload, submit);
   router.put(ingestionPath + "/knowledge/sources/:sourceId", upload, submit);
+  router.get(ingestionPath + "/knowledge/sources", async (_req, res) => {
+    res.json({
+      sources: await listSources(res.locals.scope),
+      dashboardEnabled: env.INGESTION_DASHBOARD_ENABLED,
+    });
+  });
+  router.get(
+    ingestionPath + "/knowledge/sources/:sourceId",
+    async (req, res) => {
+      const source = (await listSources(res.locals.scope)).find(
+        (item) => item.sourceId === req.params.sourceId,
+      );
+      if (!source) throw new AppError("NOT_FOUND");
+      res.json(source);
+    },
+  );
+  router.delete(
+    ingestionPath + "/knowledge/sources/:sourceId",
+    async (req, res) => {
+      await deleteSource(
+        res.locals.scope,
+        z.string().uuid().parse(req.params.sourceId),
+      );
+      res.sendStatus(204);
+    },
+  );
+  const jobPath = ingestionPath + "/ingestion/jobs";
+  router.get(jobPath, async (_req, res) => {
+    const jobs = await store()
+      .jobs.find(res.locals.scope)
+      .sort({ createdAt: -1 })
+      .limit(100)
+      .toArray();
+    res.json(jobs.map(jobView));
+  });
+  router.get(jobPath + "/:jobId", async (req, res) => {
+    res.json(
+      jobView(
+        await jobById(
+          res.locals.scope,
+          z.string().uuid().parse(req.params.jobId),
+        ),
+      ),
+    );
+  });
+  for (const action of ["retry", "cancel"] as const)
+    router.post(jobPath + "/:jobId/" + action, async (req, res) => {
+      res.json(
+        await controlJob(
+          res.locals.scope,
+          z.string().uuid().parse(req.params.jobId),
+          action,
+        ),
+      );
+    });
+  router.get(ingestionPath + "/knowledge/versions", async (_req, res) =>
+    res.json(await listVersions(res.locals.scope)),
+  );
+  router.post(
+    ingestionPath + "/knowledge/versions/:version/rollback",
+    async (req, res) => {
+      res.json(
+        await rollback(
+          res.locals.scope,
+          z.coerce.number().int().positive().parse(req.params.version),
+        ),
+      );
+    },
+  );
   return router;
 }
 const manual = z
