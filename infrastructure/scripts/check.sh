@@ -69,6 +69,7 @@ web_pid=$!
 curl --retry 15 --retry-delay 1 --retry-all-errors -fsS http://127.0.0.1:3217/frontend-api/auth/config
 node client/scripts/smoke-ingestion.mjs > "$report/ingestion-ui.json"
 INGESTION_API_ORIGIN="$url" node server/benchmarks/ingestion.mjs > "$report/ingestion.json"
+INGESTION_API_ORIGIN="$url" node server/benchmarks/ingestion-recovery.mjs > "$report/ingestion-recovery.json"
 dc --profile ingestion stop -t 20 worker
 export BACKUP_DIR="$(mktemp -d)"
 export BACKUP_KEY_FILE="$(mktemp)"
