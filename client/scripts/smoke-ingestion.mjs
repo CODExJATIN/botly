@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { setTimeout as delay } from "node:timers/promises";
 import { chromium } from "playwright";
 
-const origin = "http://127.0.0.1:3217";
+const origin = process.env.BOTLY_DASHBOARD_ORIGIN ?? "http://127.0.0.1:3217";
 const browser = await chromium.launch({
   headless: true,
   executablePath: process.env.BOTLY_CHROMIUM,
