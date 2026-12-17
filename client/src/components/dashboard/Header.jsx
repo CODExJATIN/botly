@@ -2,7 +2,7 @@ import React from "react";
 import { BsRobot } from "react-icons/bs";
 import { motion } from "framer-motion";
 import { ArrowLeft } from "lucide-react";
-import { useUser } from "@clerk/clerk-react";
+import { useUser } from "@/app/(workspace)/session";
 
 const Header = ({ setSelectedBot }) => {
   const { user } = useUser();
@@ -35,7 +35,7 @@ const Header = ({ setSelectedBot }) => {
         <div className="text-sm text-[var(--text-secondary)] font-medium tracking-wide text-center sm:text-right">
           Welcome,{" "}
           <span className="text-[var(--text-primary)] font-semibold">
-            {user?.firstName || "User"}
+            {user?.email || "User"}
           </span>{" "}
           👋
         </div>

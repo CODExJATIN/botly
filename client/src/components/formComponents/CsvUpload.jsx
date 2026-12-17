@@ -3,7 +3,7 @@ import { useDropzone } from "react-dropzone";
 import { motion } from "framer-motion";
 import { FileSpreadsheet, FileCheck2, AlertCircle } from "lucide-react";
 
-const CsvUpload = ({ formData,updateFormData, validationErrors }) => {
+const CsvUpload = ({ updateFormData, validationErrors }) => {
   const maxFileSize = 5 * 1024 * 1024; // 5MB
   const [uploadedFileName, setUploadedFileName] = useState(null);
 

@@ -1,5 +1,5 @@
 // src/components/CodeBlock.jsx
-import { useEffect, useState } from "react";
+import { useState } from "react";
 
 export function CodeBlock({ children, language = "js" }) {
   const [copied, setCopied] = useState(false);

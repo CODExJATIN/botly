@@ -22,7 +22,7 @@ This RAG pipeline ensures that Botly delivers accurate, context-aware, and up-to
 - **Embed Anywhere:** Use the [botly-bot](npm-module/) npm package to add your chatbot to any React app.
 - **AI-Powered:** Supports multiple LLMs (Gemini, Grok, DeepSeek) for intelligent responses.
 - **Contextual Responses:** Upload CSVs or provide website context for accurate, relevant answers.
-- **User Authentication:** Integrated with Clerk for secure user management.
+- **User Authentication:** Email and password or Google sign-in with HTTP-only JWT cookies. See [setup and migration](server/README.md).
 - **Dashboard & Analytics:** Track bot usage, ratings, and chat history.
 - **Rate Limiting & Security:** Protects APIs with IP and API key rate limiters.
 - **Modern Stack:** Built with React, Tailwind CSS, Node.js, Express, and MongoDB.
@@ -31,7 +31,7 @@ This RAG pipeline ensures that Botly delivers accurate, context-aware, and up-to
 
 ## Tech Stack
 
-- **Frontend:** React.js, Tailwind CSS, Clerk (authentication)
+- **Frontend:** [Next.js 16 App Router](client/README.md), React, Tailwind CSS
 - **Backend:** Node.js, Express.js, MongoDB (Mongoose)
 - **AI/ML:** Google Gemini, OpenRouter, Xenova Transformers
 - **NPM Package:** [botly-bot](npm-module/) for easy React integration

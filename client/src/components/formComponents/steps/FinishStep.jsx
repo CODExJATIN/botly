@@ -16,7 +16,6 @@ const FinishStep = ({ isSubmitting, submitSuccess, submitError, apiKey, onSubmit
   };
 
   const cardStyle = 'bg-[#1f2937] border border-gray-700 rounded-xl p-6';
-  const textColor = 'text-gray-100';
   const subTextColor = 'text-gray-400';
 
   if (submitSuccess) {

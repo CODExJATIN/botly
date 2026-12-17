@@ -64,7 +64,7 @@ const handleFileParsing = (file) => {
         if(selectedFile){
           parsedData=await handleFileParsing(selectedFile)
         } 
-          const response=await  axios.post(`${import.meta.env.VITE_BASE_URL}/frontend-api/addContext`,parsedData,{
+          await  axios.post(`/frontend-api/addContext`,parsedData,{
             headers:{
               apikey:apikey
             }
@@ -80,7 +80,7 @@ const handleFileParsing = (file) => {
          let parsedData= handlePasteJson()
          if(!parsedData)return
          parsedData.shift()
-          const response=await  axios.post(`${import.meta.env.VITE_BASE_URL}/frontend-api/addContext`,parsedData,{
+          await  axios.post(`/frontend-api/addContext`,parsedData,{
             headers:{
               apikey:apikey
             }
@@ -98,7 +98,7 @@ const handlePasteJson = () => {
     const parsed = JSON.parse(rawJson);
     if (!Array.isArray(parsed)) throw new Error("Expected an array");
     return parsed;
-  } catch (err) {
+  } catch  {
     toast.error("invalid json")
     return null;
   }

@@ -1,0 +1,32 @@
+export type Scope = { botId: string; tenantId: string };
+export type Source = Scope & {
+  id: string;
+  input: string;
+  output: string;
+  embedding: number[] | number[][];
+};
+export type RetrievedChunk = Pick<Source, "id" | "input" | "output"> & {
+  score: number;
+};
+export type RetrievalQuery = Scope & { embedding: number[]; limit: number };
+export interface RetrievalProvider {
+  search(query: RetrievalQuery): Promise<RetrievedChunk[]>;
+}
+export interface EmbeddingProvider {
+  embed(text: string): Promise<number[]>;
+  embedBatch(texts: string[]): Promise<number[][]>;
+}
+export type GenerationRequest = {
+  instructions: string;
+  evidence: RetrievedChunk[];
+  history: string[];
+  message: string;
+};
+export type GenerationResponse = {
+  text: string;
+  model: string;
+  usage?: { input: number; output: number };
+};
+export interface LLMProvider {
+  generate(request: GenerationRequest): Promise<GenerationResponse>;
+}

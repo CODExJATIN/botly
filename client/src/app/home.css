@@ -1,0 +1,262 @@
+.home {
+  --ink: #191928;
+  --violet: #6243cf;
+  color: var(--ink);
+  background: #faf9f5;
+  min-height: 100dvh;
+  padding: 0 max(5%, (100vw - 1200px)/2) 80px;
+  font-family: Brockmann, Arial, sans-serif;
+}
+.home header,
+.home nav,
+.home a,
+.actions,
+.eyebrow,
+.chatHead,
+.topics,
+.steps article div {
+  display: flex;
+  align-items: center;
+}
+.home header,
+.steps article div {
+  justify-content: space-between;
+}
+.home header {
+  height: 88px;
+  border-bottom: 1px solid #dbdbd6;
+}
+.home a {
+  gap: 8px;
+  font-size: 15px;
+}
+.home a:hover {
+  color: var(--violet);
+}
+.home nav,
+.actions {
+  gap: 32px;
+}
+.home .wordmark {
+  font-size: 26px;
+  letter-spacing: -1.5px;
+  font-weight: bold;
+}
+.home .pill {
+  background: var(--ink);
+  color: white;
+  padding: 13px 21px;
+  border-radius: 40px;
+}
+.home .pill:hover {
+  background: var(--violet);
+  color: white;
+}
+.hero,
+.steps {
+  display: grid;
+  gap: 5%;
+}
+.hero {
+  grid-template-columns: 1.03fr 1fr;
+  align-items: center;
+  padding: 74px 0 90px;
+}
+.eyebrow {
+  font: 600 12px monospace;
+  letter-spacing: 1.4px;
+  gap: 10px;
+}
+.eyebrow i {
+  width: 9px;
+  height: 9px;
+  background: #8460ff;
+  border-radius: 50%;
+  box-shadow: 0 0 0 4px #eae4ff;
+}
+.home h1 {
+  font-size: clamp(48px, 6vw, 82px);
+  line-height: 1.07;
+  letter-spacing: -0.075em;
+  margin: 27px 0 24px;
+}
+.home em {
+  font-family: Georgia, serif;
+  color: var(--violet);
+  font-size: 1.11em;
+  letter-spacing: -0.065em;
+}
+.intro,
+.steps p {
+  color: #595969;
+  line-height: 1.65;
+}
+.intro {
+  font-size: 19px;
+  max-width: 435px;
+}
+.actions {
+  margin-top: 34px;
+}
+.actions .pill {
+  padding: 17px 25px;
+  gap: 18px;
+}
+.demo {
+  display: grid;
+  place-items: center;
+  position: relative;
+  background:
+    radial-gradient(#7769ad44 1px, transparent 1.3px) 0 0/17px 17px,
+    linear-gradient(135deg, #e7e0ff, #bba8ff);
+  border-radius: 34px;
+  padding: 56px 8%;
+}
+.star {
+  position: absolute;
+  top: 24px;
+  right: 6%;
+  fill: #e3ff82;
+}
+.chat {
+  width: min(100%, 374px);
+  background: white;
+  border: 1px solid var(--ink);
+  border-radius: 22px;
+  box-shadow: 6px 7px var(--ink);
+  font:
+    15px/1.45 Arial,
+    sans-serif;
+  overflow: hidden;
+}
+.chatHead {
+  gap: 12px;
+  font-weight: bold;
+  padding: 18px 22px;
+  border-bottom: 1px solid #ededf1;
+}
+.chatHead span {
+  background: #dfd6ff;
+  padding: 9px;
+  border-radius: 50%;
+}
+.chatHead small {
+  display: block;
+  font-weight: 400;
+  color: #626274;
+}
+.chatHead button {
+  margin-left: auto;
+  padding: 7px;
+}
+.home button {
+  cursor: pointer;
+}
+.thread {
+  padding: 22px;
+  min-height: 246px;
+}
+.thread p {
+  width: fit-content;
+  max-width: 90%;
+  padding: 11px 15px;
+  border-radius: 16px 16px 16px 4px;
+  background: #f2f2f6;
+}
+.thread p:nth-child(2) {
+  margin: 14px 0 14px auto;
+  background: var(--violet);
+  color: white;
+  border-radius: 16px 16px 4px;
+}
+.topics {
+  padding: 0 16px 22px;
+  gap: 6px;
+  justify-content: center;
+  flex-wrap: wrap;
+}
+.topics button {
+  font-size: 13px;
+  border: 1px solid #cec6ea;
+  border-radius: 22px;
+  padding: 8px 13px;
+  color: #5134b1;
+}
+.topics button:hover,
+.topics button[aria-pressed="true"] {
+  background: #ece7ff;
+  border-color: #896bea;
+}
+#how {
+  border-top: 1px solid #dbdbd6;
+  padding-top: 52px;
+}
+.home h2 {
+  font-size: 44px;
+  letter-spacing: -0.06em;
+}
+.steps {
+  grid-template-columns: repeat(3, 1fr);
+  margin-top: 36px;
+}
+.steps article div {
+  color: var(--violet);
+  font-family: monospace;
+}
+.steps h3 {
+  margin: 22px 0 10px;
+  font-size: 23px;
+  letter-spacing: -0.04em;
+}
+@media (max-width: 850px) {
+  .hero,
+  .steps {
+    grid-template-columns: 1fr;
+    gap: 40px;
+  }
+  .hero {
+    padding: 50px 0;
+  }
+  .home h1 {
+    font-size: clamp(44px, 11vw, 75px);
+  }
+  .home nav a:first-child {
+    display: none;
+  }
+  .home header {
+    height: 74px;
+  }
+  .home .pill,
+  .actions .pill {
+    padding: 13px 16px;
+    gap: 6px;
+  }
+  .home a {
+    font-size: 14px;
+  }
+  .actions {
+    gap: 16px;
+    flex-wrap: wrap;
+  }
+  .intro {
+    font-size: 17px;
+  }
+  .demo {
+    padding: 40px 5%;
+  }
+  .star {
+    top: 8px;
+    right: 2%;
+    width: 44px;
+  }
+  .topics {
+    padding-inline: 5px;
+  }
+  .topics button {
+    padding: 8px;
+  }
+  .thread {
+    padding: 16px;
+    min-height: 265px;
+  }
+}
