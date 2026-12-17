@@ -157,13 +157,20 @@ it("keeps one BullMQ job through queue restart", async () => {
   const { client, url } = await redis(true);
   const name = "smoke" + key();
   const connection = { url };
-  const q = new Queue(name, { connection });
+  let q = new Queue(name, { connection });
   let worker;
   try {
     await q.add("test", {}, { jobId: "proof" });
     if (!process.env.QDRANT_KEY) {
       await sleep(1100);
-      await containers.at(-1).restart();
+      await q.close();
+      client.disconnect();
+      const instance = containers.at(-1);
+      await instance.restart();
+      const address = new URL(url);
+      address.port = String(instance.getMappedPort(6379));
+      connection.url = address.href;
+      q = new Queue(name, { connection });
     }
     let completed = 0;
     worker = new Worker(
@@ -231,4 +238,64 @@ it("restricts probes, measures dependency status and closes clients", async () =
         .set("Authorization", "Bearer " + token)
     ).body.degraded,
   ).toBe(true);
+});
+import { Bot, bots } from "../src/modules/bots/repository.js";
+import { QdrantClient } from "@qdrant/js-client-rest";
+it("refuses incompatible schemas without replacing them", async () => {
+  const name = "incompatible_" + key();
+  const sdk = new QdrantClient({
+    url: cfg.QDRANT_URL,
+    apiKey: cfg.QDRANT_API_KEY,
+    checkCompatibility: false,
+  });
+  await sdk.createCollection(name, { vectors: { size: 8, distance: "Dot" } });
+  await expect(
+    qdrant({ ...cfg, QDRANT_COLLECTION: name }).init(),
+  ).rejects.toMatchObject({ code: "CONFLICT" });
+  expect((await sdk.getCollection(name)).config.params.vectors.size).toBe(8);
+  await sdk.deleteCollection(name);
+});
+it("isolates identical FAQ IDs and questions across sibling and foreign bots", async () => {
+  const scopes = ["t1", "t2"].flatMap((tenantId) =>
+    ["a", "b"].map((botId) => ({ ...s, tenantId, botId })),
+  );
+  for (const f of scopes) {
+    const p = point(f);
+    p.payload.content = f.tenantId + f.botId;
+    p.payload.contentHash = hash(p.payload.content);
+    await scoped(remote, f).upsert(f, p);
+  }
+  for (const f of scopes) {
+    const store = scoped(remote, f);
+    expect(await store.count(f)).toBe(1);
+    expect((await store.search(f, v, 3))[0].payload.content).toBe(
+      f.tenantId + f.botId,
+    );
+    await store.deleteBot(f);
+  }
+});
+it("changes authoritative cache namespaces on updates, rotation and append without Redis", async () => {
+  const ownerid = new mongoose.Types.ObjectId(),
+    apikey = key(),
+    next = key();
+  await Bot.collection.insertOne({
+    ownerid,
+    apikey,
+    model: "first",
+    verifiedIndex: "marker",
+  });
+  const initial = await bots.byKey(apikey, true);
+  expect(initial.model).toBeUndefined();
+  expect(await bots.model(apikey, initial)).toBe("first");
+  await bots.update(ownerid, apikey, { model: "second" });
+  await expect(bots.model(apikey, initial)).rejects.toThrow();
+  await bots.update(ownerid, apikey, { apikey: next });
+  expect(await bots.byKey(apikey)).toBeNull();
+  await bots.append(ownerid, next, [
+    { input: "q", output: "a", embedding: [v] },
+  ]);
+  const current = await bots.byKey(next);
+  expect(current.configVersion).toBe(2);
+  expect(current.knowledgeVersion).toBe(1);
+  expect(current.verifiedIndex).toBeUndefined();
 });

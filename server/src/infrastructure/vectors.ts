@@ -7,7 +7,11 @@ import type { Settings } from "./settings.js";
 import { createRetriever } from "../modules/rag/retrieval.js";
 import { Schema, model } from "mongoose";
 
-const id = z.string().trim().min(1).max(256);
+const id = z
+  .string()
+  .min(1)
+  .max(256)
+  .refine((v) => v.trim() === v);
 const partition = z.object({
   tenantId: id,
   botId: id,

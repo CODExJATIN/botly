@@ -65,11 +65,13 @@ export function runtime(config: Settings & { NODE_ENV: string }) {
     };
     void checks.qdrant().catch(() => {});
   }
-  const cached = config.BOT_CONFIG_CACHE_ENABLED
-    ? cache(redis(config.REDIS_CACHE_URL!, "cache"), config.NODE_ENV, (e) =>
-        events[e].inc(),
-      )
+  const connection = config.REDIS_CACHE_ENABLED
+    ? redis(config.REDIS_CACHE_URL!, "cache")
     : undefined;
+  const cached =
+    connection && config.BOT_CONFIG_CACHE_ENABLED
+      ? cache(connection, config.NODE_ENV, (e) => events[e].inc())
+      : undefined;
   const queue = config.REDIS_QUEUE_ENABLED
     ? redis(config.REDIS_QUEUE_URL!, "queue")
     : undefined;
@@ -117,7 +119,7 @@ export function runtime(config: Settings & { NODE_ENV: string }) {
       });
     },
     close() {
-      cached?.close();
+      connection?.disconnect();
       queue?.disconnect();
     },
   };
