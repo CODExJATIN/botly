@@ -29,7 +29,6 @@ export default function DocumentationPage() {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const navigate = useRouter().push;
 
-
   return (
     <div className="flex flex-col md:flex-row h-screen overflow-hidden bg-[#0b0b0b] text-gray-100 font-sans">
       {/* Mobile sidebar toggle */}
@@ -38,7 +37,10 @@ export default function DocumentationPage() {
           <BsRobot />
           <span>Botly Docs</span>
         </div>
-        <button onClick={() => setSidebarOpen(true)}>
+        <button
+          aria-label="Open navigation"
+          onClick={() => setSidebarOpen(true)}
+        >
           <HiMenu className="w-6 h-6 text-white" />
         </button>
       </div>
@@ -62,9 +64,8 @@ export default function DocumentationPage() {
           </button>
         </div>
 
-
         {/* Sidebar content */}
-        <div className="h-[calc(100%-4rem)] px-4 py-6 scrollbar-thin scrollbar-thumb-gray-700 scrollbar-track-transparent">
+        <div className="overflow-y-auto px-4 py-6 scrollbar-thin scrollbar-thumb-gray-700 scrollbar-track-transparent">
           <DocsSidebar />
         </div>
       </aside>
@@ -77,11 +78,8 @@ export default function DocumentationPage() {
         ></div>
       )}
 
-
-
-
       {/* Main content */}
-      <main className="flex-1 h-full overflow-y-auto px-4 md:px-8 py-6 md:py-10">
+      <main className="flex-1 min-w-0 overflow-auto px-4 md:px-8 py-6 md:py-10">
         <div className="max-w-5xl mx-auto prose prose-invert prose-pre:bg-gray-900 prose-code:text-blue-400 prose-h1:text-3xl prose-h2:text-2xl prose-h3:text-xl prose-p:leading-relaxed">
           <DocComponent />
         </div>

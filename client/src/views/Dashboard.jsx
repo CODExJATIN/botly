@@ -15,49 +15,51 @@ const BotlyDashboard = ({ bot, setSelectedBot, onContextUpdate }) => {
   const [isApiVisible, setIsApiVisible] = useState(false);
   const [revokeDialogOpen, setRevokeDialogOpen] = useState(false);
   const [currentApiKey, setCurrentApiKey] = useState(bot.apikey || "");
-  const [editingContext, setEditingContext] = useState(bot.websitecontext || []);
+  const [editingContext, setEditingContext] = useState(
+    bot.websitecontext || [],
+  );
   const [faqs, setFAQs] = useState([]);
-  const [analytics,setAnalytics] = useState(sampleAnalytics);
-
-
-
+  const [analytics, setAnalytics] = useState(sampleAnalytics);
 
   const handleRevokeKey = async () => {
-
-    await axios.post(`${process.env.NEXT_PUBLIC_BASE_URL}/frontend-api/revoke`, {
-        oldApiKey: currentApiKey
-    })
-    .then((res) => {
-      console.log("API Key revoked successfully:", res.data);
-      setCurrentApiKey(res.data.data);
-      setRevokeDialogOpen(true);
-    }).catch((error) => {
-      console.error("Error revoking API Key:", error);
-    });
-  };
-
-  const getMFAQS = async () => {
-    try {
-      const response = await axios.post(`${process.env.NEXT_PUBLIC_BASE_URL}/frontend-api/getMFAQs`,{} ,{
-        headers: {  
-          apikey: bot?.apikey
-        }
+    await axios
+      .post(`${process.env.NEXT_PUBLIC_BASE_URL}/frontend-api/revoke`, {
+        oldApiKey: currentApiKey,
+      })
+      .then((res) => {
+        console.log("API Key revoked successfully:", res.data);
+        setCurrentApiKey(res.data.data);
+        setRevokeDialogOpen(true);
+      })
+      .catch((error) => {
+        console.error("Error revoking API Key:", error);
       });
-      console.log("Fetched FAQs:", response.data);   
-      setFAQs(response.data.data);   
-    } catch (error) {
-      console.error("Error fetching FAQs:", error); 
-    } 
   };
 
   useEffect(() => {
-    if (bot) {  
+    const getMFAQS = async () => {
+      try {
+        const response = await axios.post(
+          `${process.env.NEXT_PUBLIC_BASE_URL}/frontend-api/getMFAQs`,
+          {},
+          {
+            headers: {
+              apikey: currentApiKey,
+            },
+          },
+        );
+        console.log("Fetched FAQs:", response.data);
+        setFAQs(response.data.data);
+      } catch (error) {
+        console.error("Error fetching FAQs:", error);
+      }
+    };
+
+    if (bot) {
       console.log("Fetching FAQs for bot:", bot.botname);
       getMFAQS();
     }
-  }, [bot]);
-    
-
+  }, [bot, currentApiKey]);
 
   const copyToClipboard = async (text) => {
     await navigator.clipboard.writeText(text);
@@ -67,83 +69,81 @@ const BotlyDashboard = ({ bot, setSelectedBot, onContextUpdate }) => {
     onContextUpdate(editingContext);
   };
 
-    const fetchAnalytics=async () => {
+  useEffect(() => {
+    const fetchAnalytics = async () => {
       try {
-        const response=await axios.get(`${process.env.NEXT_PUBLIC_BASE_URL}/frontend-api/getRefinedDashboard`,
+        const response = await axios.get(
+          `${process.env.NEXT_PUBLIC_BASE_URL}/frontend-api/getRefinedDashboard`,
           {
-            headers:{
-              apikey: bot?.apikey
-            }
-          }
+            headers: {
+              apikey: currentApiKey,
+            },
+          },
         );
         console.log(response);
         // setBots(response.data.data);
-  
+
         setAnalytics(response.data.data);
       } catch (error) {
-        console.log(error)
+        console.log(error);
       }
-    }
+    };
 
-    useEffect(() => {
     if (bot) {
       console.log("Fetching analytics for bot:", bot.botname);
       fetchAnalytics();
     }
-  }, [bot]);
-
-  
+  }, [bot, currentApiKey]);
 
   return (
-   <div
-  className="min-h-screen bg-gradient-to-br px-6 sm:px-12 py-10 space-y-10 lg:pl-20 pb-20"
-  style={{
-    backgroundImage: `linear-gradient(to bottom right, var(--gradient-from), var(--gradient-via), var(--gradient-to))`,
-    color: 'var(--text-primary)',
-  }}
->
-  <Header setSelectedBot={setSelectedBot} />
+    <div
+      className="min-h-screen bg-gradient-to-br px-6 sm:px-12 py-10 space-y-10 lg:pl-20 pb-20"
+      style={{
+        backgroundImage: `linear-gradient(to bottom right, var(--gradient-from), var(--gradient-via), var(--gradient-to))`,
+        color: "var(--text-primary)",
+      }}
+    >
+      <Header setSelectedBot={setSelectedBot} />
 
-  {/* Bot Info + API Key */}
-  <section className="grid grid-cols-1 md:grid-cols-2 gap-8">
-    <BotInfo bot={bot} />
-    <ApiKeyCard
-      apikey={currentApiKey}
-      isVisible={isApiVisible}
-      setIsVisible={setIsApiVisible}
-      onRevoke={handleRevokeKey}
-    />
-  </section>
+      {/* Bot Info + API Key */}
+      <section className="grid grid-cols-1 md:grid-cols-2 gap-8">
+        <BotInfo bot={bot} />
+        <ApiKeyCard
+          apikey={currentApiKey}
+          isVisible={isApiVisible}
+          setIsVisible={setIsApiVisible}
+          onRevoke={handleRevokeKey}
+        />
+      </section>
 
-  {/* Analytics Summary */}
-  {analytics && <AnalyticsSummary analytics={analytics} />}
+      {/* Analytics Summary */}
+      {analytics && <AnalyticsSummary analytics={analytics} />}
 
-  {/* Charts */}
-  <Charts analytics={analytics} />
+      {/* Charts */}
+      <Charts analytics={analytics} />
 
-  {/* FAQs Section */}
-  <FaqCard data={faqs} />
+      {/* FAQs Section */}
+      <FaqCard data={faqs} />
 
-  {/* Context Editor */}
-  <ContextEditor
-    editingContext={editingContext}
-    setEditingContext={setEditingContext}
-    onSave={saveContext}
-    apikey={bot.apikey}
-  />
-
-  {/* API Key Revocation Modal */}
-  <AnimatePresence>
-    {revokeDialogOpen && (
-      <RevokeKeyModal
-        apiKey={currentApiKey}
-        onClose={() => setRevokeDialogOpen(false)}
-        onCopy={copyToClipboard}
+      {/* Context Editor */}
+      <ContextEditor
+        editingContext={editingContext}
+        setEditingContext={setEditingContext}
+        onSave={saveContext}
+        apikey={currentApiKey}
       />
-    )}
-  </AnimatePresence>
-</div>
 
+      {/* API Key Revocation Modal */}
+      <AnimatePresence>
+        {revokeDialogOpen && (
+          <RevokeKeyModal
+            apiKey={currentApiKey}
+            onClose={() => setRevokeDialogOpen(false)}
+            onCopy={copyToClipboard}
+          />
+        )}
+      </AnimatePresence>
+    </div>
   );
 };
 

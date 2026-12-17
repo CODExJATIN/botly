@@ -31,7 +31,7 @@ This RAG pipeline ensures that Botly delivers accurate, context-aware, and up-to
 
 ## Tech Stack
 
-- **Frontend:** React.js, Tailwind CSS, Clerk (authentication)
+- **Frontend:** [Next.js 16 App Router](client/README.md), React, Tailwind CSS, Clerk (authentication)
 - **Backend:** Node.js, Express.js, MongoDB (Mongoose)
 - **AI/ML:** Google Gemini, OpenRouter, Xenova Transformers
 - **NPM Package:** [botly-bot](npm-module/) for easy React integration
