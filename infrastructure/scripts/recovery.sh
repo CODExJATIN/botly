@@ -42,7 +42,10 @@ verify|restore)
  dc run --rm -T --no-deps queue sh -ec 'cat > /data/dump.rdb; redis-server --daemonize yes --dir /data --port 6381 --requirepass "$REDISCLI_AUTH"; redis-cli -p 6381 config set appendonly yes; until redis-cli -p 6381 info persistence | grep -q aof_rewrite_in_progress:0; do sleep 1; done; redis-cli -p 6381 shutdown nosave' < "$tmp/jobs"
  dc up -d --wait --wait-timeout 30 queue
  snapshot manifest > "$tmp/after"
- diff "$tmp/counts" "$tmp/after"
+ if ! grep -q '"queueIds"' "$tmp/counts"; then
+   node -e 'const fs=require("node:fs");const p=process.argv[1];const data=JSON.parse(fs.readFileSync(p));delete data.queueIds;fs.writeFileSync(p,JSON.stringify(data)+"\n")' "$tmp/after"
+ fi
+ if ! cmp -s "$tmp/counts" "$tmp/after"; then echo "Restored manifest differs from backup" >&2; exit 1; fi
  echo 'Verified isolated recovery'
  ;;
 *) exit 2;;
