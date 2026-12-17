@@ -409,3 +409,42 @@ it("reports transient job errors and safely recovers expired attempts", async ()
   );
   expect(fails).toHaveBeenCalled();
 });
+it("renews a live lease, serializes imports and fences cancellation", async () => {
+  await close();
+  close = undefined;
+  const first = (
+    await call("post", sibling._id, sourcePath).send(rows).expect(202)
+  ).body.jobId;
+  const second = (
+    await call("post", sibling._id, sourcePath).send(rows).expect(202)
+  ).body.jobId;
+  let release;
+  const gate = new Promise((resolve) => {
+    release = resolve;
+  });
+  const worker = vi.fn(async (job, check) => {
+    if (job.jobId === first) await gate;
+    await check();
+  });
+  close = ingestionQueue(worker);
+  const read = (id) => store().jobs.findOne({ jobId: id });
+  try {
+    await expect
+      .poll(async () => (await read(first)).status, { timeout: 6000 })
+      .toBe("processing");
+    const lease = (await read(first)).leaseUntil;
+    await expect
+      .poll(async () => +(await read(first)).leaseUntil, { timeout: 6500 })
+      .toBeGreaterThan(+lease);
+    expect((await read(second)).attempt).toBe(0);
+    await call("post", sibling._id, jobPath + "/" + first + "/cancel").expect(
+      200,
+    );
+  } finally {
+    release();
+  }
+  await expect
+    .poll(async () => (await read(second)).status, { timeout: 6000 })
+    .toBe("completed");
+  expect((await read(first)).status).toBe("cancelled");
+});
