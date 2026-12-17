@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { ChevronLeft, ChevronRight, Bot, Settings, CheckCircle, Copy, Loader2 } from 'lucide-react';
 import BotDetailsStep from './steps/BotDetailsStep';
@@ -7,8 +7,7 @@ import FinishStep from './steps/FinishStep';
 import StepIndicator from './StepIndicator';
 import axios from 'axios';
 import { useEffect } from 'react';
-import { useAuth, useUser } from '@clerk/clerk-react';
-import { Navigate } from 'react-router-dom';
+import { useAuth } from '@clerk/react';
 import { toast } from 'sonner';
 
 const BotCreationForm = () => {
@@ -22,7 +21,7 @@ const BotCreationForm = () => {
   try {
     const storedStep = localStorage.getItem("currentStep");
     return storedStep ? Number(storedStep) : 1; 
-  } catch (error) {
+  } catch  {
     return 1;
   }
 });
@@ -76,21 +75,9 @@ const [validationErrors, setValidationErrors] = useState(() => {
    localStorage.setItem("currentStep", currentStep.toString());
  }, [currentStep]);
  
- const { isSignedIn, isLoaded } = useUser();
 
 
-  if (!isLoaded) {
-    return (
-      <div className="flex justify-center items-center h-screen">
-        <div className="w-12 h-12 border-4 border-t-transparent border-white rounded-full animate-spin"></div>
-      </div>
-    );
-  }
 
-  if (!isSignedIn) {
-    window.location.href = "https://climbing-lacewing-77.accounts.dev/sign-in";
-    return null; // prevent rendering anything else
-  }
 
   const steps = [
     { number: 1, title: 'Bot Details', icon: Bot },
@@ -123,7 +110,7 @@ const [validationErrors, setValidationErrors] = useState(() => {
       } else {
         try {
           JSON.parse(formData.jsonContext);
-        } catch (e) {
+        } catch  {
           errors.jsonContext = 'Invalid JSON format';
         }
       }
@@ -146,7 +133,7 @@ const [validationErrors, setValidationErrors] = useState(() => {
     try {
       new URL(string);
       return true;
-    } catch (_) {
+    } catch  {
       return false;
     }
   };
@@ -178,7 +165,7 @@ const [validationErrors, setValidationErrors] = useState(() => {
     setSubmitError('');
   const token = await getToken();
     try {
-      const response = await axios.post(`${import.meta.env.VITE_BASE_URL}/frontend-api/botForm`, formData, {
+      const response = await axios.post(`${process.env.NEXT_PUBLIC_BASE_URL}/frontend-api/botForm`, formData, {
   headers: {
     Authorization: `Bearer ${token}`,
   },
@@ -192,7 +179,7 @@ const [validationErrors, setValidationErrors] = useState(() => {
       return
     }
     setApiKey(response.data.data)
-    toast.success("bot created succesfully")
+    toast.success("Bot created successfully")
       setSubmitSuccess(true);
     } catch (error) {
       console.error('Submission error:', error);

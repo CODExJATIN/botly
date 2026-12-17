@@ -1,22 +1,23 @@
 import { useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { Plus, Bot, BookOpen, LogOut, Beaker, FlaskConical } from "lucide-react";
-import { Link, useLocation, useNavigate } from "react-router-dom";
+import Link from "next/link";
+import { useRouter, usePathname } from "next/navigation";
 import { cn } from "@/lib/utils";
 import { BsRobot } from 'react-icons/bs';
-import { useClerk,SignedIn, UserButton } from "@clerk/clerk-react";
+import { useClerk, UserButton } from "@clerk/react";
 
 const navItems = [
   { label: "Create Bot", icon: <Plus />, path: "/create-bot" },
   { label: "All Bots", icon: <Bot />, path: "/bots" },
   { label:"Playground", icon:<FlaskConical/>, path:"/playground"},
-  { label: "Docs", icon: <BookOpen />, path: "/docs/get-started" },
+  { label: "Docs", icon: <BookOpen />, path: "/docs/getting-started" },
   { label: "Logout", icon: <LogOut />, path: "/logout", isLogout: true },
 ];
 
 export default function Sidebar() {
-  const location = useLocation();
-  const navigate = useNavigate();
+  const pathname = usePathname();
+  const navigate = useRouter().push;
   const { signOut } = useClerk();
 
   const [isHovered, setIsHovered] = useState(false);
@@ -48,9 +49,7 @@ export default function Sidebar() {
             )}
           </h1>
           <div>
-      <SignedIn>
         <UserButton />
-      </SignedIn>
           </div>
 
           <nav className="flex flex-col gap-4 w-full px-2">
@@ -78,10 +77,10 @@ export default function Sidebar() {
               ) : (
                 <Link
                   key={idx}
-                  to={item.path}
+                  href={item.path}
                   className={cn(
                     "flex items-center gap-4 px-3 py-2 rounded-md transition-all duration-200",
-                    location.pathname === item.path
+                    pathname === item.path
                       ? "bg-white text-black"
                       : "hover:bg-white/10"
                   )}
@@ -128,10 +127,10 @@ export default function Sidebar() {
             ) : (
               <Link
                 key={idx}
-                to={item.path}
+                href={item.path}
                 className={cn(
                   "flex flex-col items-center text-xs",
-                  location.pathname === item.path && "text-blue-400"
+                  pathname === item.path && "text-blue-400"
                 )}
               >
                 <span className="text-xl">{item.icon}</span>

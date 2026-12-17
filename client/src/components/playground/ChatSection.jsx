@@ -25,7 +25,7 @@ const ChatSection = ({
 const fetchFAQs = async () => {
   try {
     const response = await axios.post(
-      `${import.meta.env.VITE_BASE_URL}/frontend-api/getMFAQs`,
+      `${process.env.NEXT_PUBLIC_BASE_URL}/frontend-api/getMFAQs`,
       {},
       {
         headers: {
@@ -86,7 +86,7 @@ const fetchFAQs = async () => {
     try {
     //   console.log("API:",selectedBot);
       const response = await axios.post(
-        `${import.meta.env.VITE_BASE_URL}/bot-api/botResponse`,
+        `${process.env.NEXT_PUBLIC_BASE_URL}/bot-api/botResponse`,
         { userMessage: inputMessage },
         { headers: { apikey: selectedBot.apikey } }
       );
@@ -101,7 +101,7 @@ const fetchFAQs = async () => {
       };
 
       setMessages((prev) => [...prev, botMessage]);
-    } catch (err) {
+    } catch  {
       const errorMessage = {
         id: (Date.now() + 1).toString(),
         role: 'assistant',

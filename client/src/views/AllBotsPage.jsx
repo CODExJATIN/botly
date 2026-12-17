@@ -7,26 +7,12 @@ import {
   Bot as BotIcon,
   Rocket,
 } from "lucide-react";
-import { useUser } from "@clerk/clerk-react";
-import { Navigate } from "react-router-dom";
 
 const AllBotsPage = ({ bots, onBotSelect }) => {
   const hasBots = bots && bots.length > 0;
- const { isSignedIn, isLoaded } = useUser();
 
 
-  if (!isLoaded) {
-    return (
-      <div className="flex justify-center items-center h-screen">
-        <div className="w-12 h-12 border-4 border-t-transparent border-white rounded-full animate-spin"></div>
-      </div>
-    );
-  }
 
-  if (!isSignedIn) {
-    window.location.href = "https://climbing-lacewing-77.accounts.dev/sign-in";
-    return null; // prevent rendering anything else
-  }
 
 
   return (

@@ -269,7 +269,7 @@ const handleSubmit = async (values) => {
           reader.onload = () => {
             const text = reader.result;
             const lines = text.split("\n").filter((line) => line.trim());
-            const [header, ...rows] = lines;
+            const [, ...rows] = lines;
             const parsed = rows.map((r) => {
               const [input, output] = r.split(",");
               return { input: input.trim(), output: output.trim() };

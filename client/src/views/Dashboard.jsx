@@ -9,8 +9,6 @@ import Charts from "../components/dashboard/Charts";
 import ContextEditor from "../components/dashboard/ContextEditor";
 import RevokeKeyModal from "../components/dashboard/RevokeKeyModel";
 import axios from "axios";
-import { Navigate } from "react-router-dom";
-import { useUser } from "@clerk/clerk-react";
 import FaqCard from "../components/playground/FaqCard";
 
 const BotlyDashboard = ({ bot, setSelectedBot, onContextUpdate }) => {
@@ -20,25 +18,13 @@ const BotlyDashboard = ({ bot, setSelectedBot, onContextUpdate }) => {
   const [editingContext, setEditingContext] = useState(bot.websitecontext || []);
   const [faqs, setFAQs] = useState([]);
   const [analytics,setAnalytics] = useState(sampleAnalytics);
-   const { isSignedIn, isLoaded } = useUser();
 
 
-  if (!isLoaded) {
-    return (
-      <div className="flex justify-center items-center h-screen">
-        <div className="w-12 h-12 border-4 border-t-transparent border-white rounded-full animate-spin"></div>
-      </div>
-    );
-  }
 
-  if (!isSignedIn) {
-    window.location.href = "https://climbing-lacewing-77.accounts.dev/sign-in";
-    return null; // prevent rendering anything else
-  }
 
   const handleRevokeKey = async () => {
 
-    const response = await axios.post(`${import.meta.env.VITE_BASE_URL}/frontend-api/revoke`, {
+    await axios.post(`${process.env.NEXT_PUBLIC_BASE_URL}/frontend-api/revoke`, {
         oldApiKey: currentApiKey
     })
     .then((res) => {
@@ -52,8 +38,7 @@ const BotlyDashboard = ({ bot, setSelectedBot, onContextUpdate }) => {
 
   const getMFAQS = async () => {
     try {
-      console.log(bot.apikey, `${import.meta.env.VITE_BASE_URL}` )
-      const response = await axios.post(`${import.meta.env.VITE_BASE_URL}/frontend-api/getMFAQs`,{} ,{
+      const response = await axios.post(`${process.env.NEXT_PUBLIC_BASE_URL}/frontend-api/getMFAQs`,{} ,{
         headers: {  
           apikey: bot?.apikey
         }
@@ -84,7 +69,7 @@ const BotlyDashboard = ({ bot, setSelectedBot, onContextUpdate }) => {
 
     const fetchAnalytics=async () => {
       try {
-        const response=await axios.get(`${import.meta.env.VITE_BASE_URL}/frontend-api/getRefinedDashboard`,
+        const response=await axios.get(`${process.env.NEXT_PUBLIC_BASE_URL}/frontend-api/getRefinedDashboard`,
           {
             headers:{
               apikey: bot?.apikey

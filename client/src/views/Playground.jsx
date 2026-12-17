@@ -1,10 +1,9 @@
-import React, { useEffect, useState, useRef } from 'react';
+import React, { useEffect, useState } from 'react';
 import Header from '../components/playground/Header';
 import BotSelector from '../components/playground/BotSelector';
 import ChatSection from '../components/playground/ChatSection';
 import Sidebar from '../components/playground/Sidebar';
 import { Bot } from 'lucide-react';
-import { useUser } from '@clerk/clerk-react';
 
 function PlaygroundPage({ Bots }) {
   const [selectedBotId, setSelectedBotId] = useState('');
@@ -14,7 +13,6 @@ function PlaygroundPage({ Bots }) {
   const [isTyping, setIsTyping] = useState(false);
   const [activeTab, setActiveTab] = useState('chat');
   const [loading, setLoading] = useState(true);
-  const { isSignedIn, isLoaded } = useUser();
 
     useEffect(() => {
     if (Bots) {
@@ -38,10 +36,6 @@ function PlaygroundPage({ Bots }) {
     )
   }
 
-  if (!isSignedIn) {
-    window.location.href = "https://climbing-lacewing-77.accounts.dev/sign-in";
-    return null; // prevent rendering anything else
-  }
 
 
   const handleBotSelect = (botId) => {

@@ -1,4 +1,3 @@
-import plugin from 'tailwindcss/plugin';
 import tailwindcssAnimate from 'tailwindcss-animate';
 
 export default {
@@ -19,7 +18,6 @@ export default {
     },
     extend: {
       colors: {
-        border: { DEFAULT: 'hsl(var(--border) / <alpha-value>)' },
         input: { DEFAULT: 'hsl(var(--input) / <alpha-value>)' },
         ring: { DEFAULT: 'hsl(var(--ring) / <alpha-value>)' },
         background: { DEFAULT: 'hsl(var(--background) / <alpha-value>)' },

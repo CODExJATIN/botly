@@ -1,4 +1,5 @@
-import { useParams,useNavigate } from "react-router-dom";
+"use client";
+import { useParams, useRouter } from "next/navigation";
 import { useState } from "react";
 import DocsSidebar from "../components/docs/DocsSidebar";
 import { BsRobot } from "react-icons/bs";
@@ -26,7 +27,7 @@ export default function DocumentationPage() {
   const DocComponent = docsMap[slug] || GettingStarted;
 
   const [sidebarOpen, setSidebarOpen] = useState(false);
-  const navigate = useNavigate();
+  const navigate = useRouter().push;
 
 
   return (

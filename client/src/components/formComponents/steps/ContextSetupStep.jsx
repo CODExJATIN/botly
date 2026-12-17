@@ -9,10 +9,6 @@ const ContextSetupStep = ({ formData,  updateFormData, validationErrors }) => {
   const [newFaqInput, setNewFaqInput] = useState('');
   const [newFaqOutput, setNewFaqOutput] = useState('');
 
-  const inputVariants = {
-    focus: { scale: 1.02, transition: { duration: 0.2 } },
-    blur: { scale: 1, transition: { duration: 0.2 } }
-  };
 
   const addCapability = () => {
     if (newCapability.trim()) {

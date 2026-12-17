@@ -2,7 +2,7 @@ import React from "react";
 import { BsRobot } from "react-icons/bs";
 import { motion } from "framer-motion";
 import { ArrowLeft } from "lucide-react";
-import { useUser } from "@clerk/clerk-react";
+import { useUser } from "@clerk/react";
 
 const Header = ({ setSelectedBot }) => {
   const { user } = useUser();
