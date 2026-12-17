@@ -1,0 +1,71 @@
+import { z } from "zod";
+import { config } from "dotenv";
+config({ path: "src/.env", quiet: true });
+const key = z.string().trim().min(1).optional();
+const schema = z
+  .object({
+    NODE_ENV: z
+      .enum(["production", "development", "test"])
+      .default("development"),
+    PORT: z.coerce.number().int().min(1).max(65535).default(8001),
+    HOST: z.string().min(1).default("0.0.0.0"),
+    JWT_SECRET: z.string().trim().min(32),
+    MONGODB_URL: z.string().regex(/^mongodb(\+srv)?:\/\/[^/\s]+/),
+    CORS_ORIGIN: z
+      .string()
+      .transform((s) => s.split(",").map((x) => x.trim()))
+      .pipe(
+        z.array(
+          z.url().refine((s) => /^https?:/.test(s) && new URL(s).origin === s),
+        ),
+      ),
+    GOOGLE_CLIENT_ID: z.string().optional(),
+    GEMINI_API_KEY: key,
+    MISTRAL_API_KEY: key,
+    OPENROUTER_API_KEY: key,
+    LLM_PROVIDER: z
+      .enum(["bot", "gemini", "mistral", "openrouter"])
+      .default("bot"),
+    LLM_TIMEOUT_MS: z.coerce.number().int().min(100).max(120000).default(15000),
+    LLM_ATTEMPTS: z.coerce.number().int().min(1).max(3).default(2),
+    GEMINI_MODEL: key,
+    MISTRAL_MODEL: key,
+    OPENROUTER_MODEL: key,
+    MODEL_PATH: z.string().min(1).default(".cache/minilm"),
+  })
+  .superRefine((v, ctx) => {
+    const fields = {
+      gemini: "GEMINI_API_KEY",
+      mistral: "MISTRAL_API_KEY",
+      openrouter: "OPENROUTER_API_KEY",
+    } as const;
+    const enabled = v.LLM_PROVIDER;
+    if (enabled !== "bot" && !v[fields[enabled]])
+      ctx.addIssue({
+        code: "custom",
+        path: [fields[enabled]],
+        message: "missing",
+      });
+    if (
+      enabled === "bot" &&
+      v.NODE_ENV === "production" &&
+      !v.GEMINI_API_KEY &&
+      !v.MISTRAL_API_KEY &&
+      !v.OPENROUTER_API_KEY
+    )
+      ctx.addIssue({
+        code: "custom",
+        path: ["LLM_PROVIDER"],
+        message: "no keys",
+      });
+  });
+export function settings(input: NodeJS.ProcessEnv) {
+  const result = schema.safeParse(input);
+  if (!result.success)
+    throw Error(
+      "Invalid configuration fields: " +
+        result.error.issues.map((i) => i.path.join(".")).join(", "),
+    );
+  return result.data;
+}
+export const env = settings(process.env);
