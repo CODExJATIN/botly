@@ -1,6 +1,6 @@
 import { runtime } from "../src/infrastructure/runtime.js";
 import { afterAll, beforeAll, expect, it, vi } from "vitest";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { randomBytes, randomUUID } from "node:crypto";
@@ -103,7 +103,7 @@ beforeAll(async () => {
     password +
     "@" +
     (process.env.QUEUE_KEY
-      ? "127.0.0.1:18372"
+      ? "127.0.0.1:18372/8"
       : await start("redis:7.4.7-bookworm", 6379, {}, [
           "redis-server",
           "--requirepass",
@@ -375,7 +375,7 @@ it("sweeps orphaned uploads and old index versions while preserving the active p
   expect(await versions.findOne({ ...scope, version: version + 1 })).toBeNull();
 });
 it("reports transient job errors and safely recovers expired attempts", async () => {
-  await close();
+  await close?.();
   close = undefined;
   const job = (
     await call("post", sibling._id, sourcePath).send(rows).expect(202)
@@ -410,7 +410,7 @@ it("reports transient job errors and safely recovers expired attempts", async ()
   expect(fails).toHaveBeenCalled();
 });
 it("renews a live lease, serializes imports and fences cancellation", async () => {
-  await close();
+  await close?.();
   close = undefined;
   const first = (
     await call("post", sibling._id, sourcePath).send(rows).expect(202)
@@ -448,3 +448,70 @@ it("renews a live lease, serializes imports and fences cancellation", async () =
     .toBe("completed");
   expect((await read(first)).status).toBe("cancelled");
 });
+import { cases, corpus } from "../benchmarks/datasets/fixtures.mjs";
+import { publishedRetrieval } from "../src/modules/ingestion/publication.js";
+import { createRetriever } from "../src/modules/rag/retrieval.js";
+it("measures question-plus-answer retrieval against the labeled Phase 1 benchmark", async () => {
+  await close?.();
+  close = ingestionQueue(publish);
+  const labeled = await createBot(owner);
+  const scope = {
+    tenantId: String(labeled.ownerid),
+    botId: String(labeled._id),
+  };
+  const data = corpus.filter((row) => row.tenantId === "demo");
+  const lookup = new Map(data.map((row) => [row.input, row.id]));
+  const upload = data.map(({ input, output }) => ({ input, output }));
+  const job = (
+    await call("post", labeled._id, sourcePath).send(upload).expect(202)
+  ).body.jobId;
+  await expect
+    .poll(async () => (await store().jobs.findOne({ jobId: job })).status, {
+      timeout: 15000,
+    })
+    .toBe("completed");
+  const current = await Bot.findById(labeled._id).lean();
+  const candidate = publishedRetrieval(scope, current.ingestionVersion, [], {
+    search: async () => [],
+  });
+  const reference = createRetriever(
+    await Promise.all(
+      data.map(async (row) => ({
+        ...row,
+        ...scope,
+        embedding: await encoder.embed(row.input),
+      })),
+    ),
+  );
+  let baselineHits = 0,
+    candidateHits = 0,
+    count = 0;
+  for (const test of cases.filter((test) => test.answerable)) {
+    const query = {
+      ...scope,
+      embedding: await encoder.embed(test.query),
+      limit: 5,
+    };
+    const [legacy, active] = await Promise.all([
+      reference.search(query),
+      candidate.search(query),
+    ]);
+    baselineHits += Number(legacy.some((hit) => test.grades[hit.id] > 0));
+    candidateHits += Number(
+      active.some((hit) => test.grades[lookup.get(hit.input)] > 0),
+    );
+    expect(active.every((hit) => lookup.has(hit.input))).toBe(true);
+    count++;
+  }
+  const report = {
+    caseCount: count,
+    baselineRecall5: baselineHits / count,
+    ingestionRecall5: candidateHits / count,
+  };
+  await mkdir("benchmarks/reports", { recursive: true });
+  await writeFile(
+    "benchmarks/reports/ingestion-retrieval.json",
+    JSON.stringify(report, null, 2) + "\n",
+  );
+  expect(candidateHits / count).toBeGreaterThanOrEqual(0.9);
+}, 60000);

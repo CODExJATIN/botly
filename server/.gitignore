@@ -58,3 +58,4 @@ benchmarks/reports/generation.*
 
 benchmarks/reports/ingestion.json
 benchmarks/reports/ingestion-ui.json
+benchmarks/reports/ingestion-retrieval.json
