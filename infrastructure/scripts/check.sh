@@ -9,7 +9,7 @@ dc --profile monitoring config -q
 dc -f compose.yaml -f compose.dev.yaml config -q
 dc -f compose.yaml -f compose.prod.yaml config -q
 dc pull mongo queue cache qdrant
-dc up -d --no-build --wait --wait-timeout 30
+dc up -d --no-build --wait --wait-timeout 30 || { dc logs api | grep -E "Invalid configuration fields|initialization failed|Could not bind" || true; exit 1; }
 trap 'dc down -v' EXIT
 set -a
 source .env

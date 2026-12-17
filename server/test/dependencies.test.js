@@ -32,3 +32,15 @@ it("rejects overload and bounds transient retries without retrying access errors
     expect(fn).toHaveBeenCalledTimes(n);
   }
 });
+it("allows private Docker DNS names only on HTTP transports", () => {
+  const config = {
+    ...process.env,
+    QDRANT_ENABLED: "true",
+    QDRANT_API_KEY: "x".repeat(32),
+    QDRANT_URL: "http://qdrant:6333",
+  };
+  expect(settings(config).QDRANT_URL).toBe(config.QDRANT_URL);
+  expect(() =>
+    settings({ ...config, QDRANT_URL: "ftp://qdrant:6333" }),
+  ).toThrow();
+});

@@ -11,7 +11,7 @@ export const infrastructure = {
   VECTOR_PROVIDER: z.enum(["legacy", "shadow", "qdrant"]).default("legacy"),
   VECTOR_FALLBACK_ENABLED: flag,
   QDRANT_ENABLED: flag,
-  QDRANT_URL: z.httpUrl().optional(),
+  QDRANT_URL: z.url({ protocol: /^https?$/ }).optional(),
   QDRANT_API_KEY: z.string().min(16).optional(),
   QDRANT_COLLECTION: z
     .string()
