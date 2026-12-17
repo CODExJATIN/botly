@@ -1,3 +1,4 @@
+import { ingestionSettings } from "../modules/ingestion/settings.js";
 import { infrastructure, validate } from "../infrastructure/settings.js";
 import { z } from "zod";
 import { config } from "dotenv";
@@ -9,6 +10,7 @@ const key = z.preprocess(
 const schema = z
   .object({
     ...infrastructure,
+    ...ingestionSettings,
     NODE_ENV: z
       .enum(["production", "development", "test"])
       .default("development"),
@@ -40,6 +42,25 @@ const schema = z
   })
   .superRefine((v, ctx) => {
     validate(v, ctx);
+    for (const field of [
+      "INGESTION_WORKER_ENABLED",
+      "INGESTION_DASHBOARD_ENABLED",
+    ] as const)
+      if (v[field] && !v.INGESTION_V2_ENABLED)
+        ctx.addIssue({
+          code: "custom",
+          path: [field],
+          message: "requires ingestion",
+        });
+    if (
+      v.INGESTION_WORKER_ENABLED &&
+      (!v.REDIS_QUEUE_ENABLED || !v.QDRANT_ENABLED)
+    )
+      ctx.addIssue({
+        code: "custom",
+        path: ["INGESTION_WORKER_ENABLED"],
+        message: "requires queue and vectors",
+      });
     const fields = {
       gemini: "GEMINI_API_KEY",
       mistral: "MISTRAL_API_KEY",

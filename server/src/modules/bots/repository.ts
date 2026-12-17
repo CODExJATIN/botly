@@ -3,6 +3,11 @@ import mongoose from "mongoose";
 
 const botSchema = new mongoose.Schema(
   {
+    ingestionVersion: { type: Number, default: 0 },
+    ingestionSequence: { type: Number, default: 0 },
+    ingestionEpoch: { type: Number, default: 0 },
+    ingestionJob: String,
+    ingestionDeleted: { type: [String], default: [] },
     configVersion: { type: Number, default: 0 },
     knowledgeVersion: { type: Number, default: 0 },
     verifiedIndex: String,
@@ -86,6 +91,8 @@ const botSchema = new mongoose.Schema(
 export const Bot = mongoose.model("Bot", botSchema);
 
 export type ChatBot = {
+  ingestionVersion?: number;
+  ingestionDeleted?: string[];
   configVersion?: number;
   knowledgeVersion?: number;
   verifiedIndex?: string;
@@ -132,7 +139,7 @@ export const bots = {
     Bot.updateOne(
       { ownerid, apikey },
       {
-        $inc: { knowledgeVersion: 1 },
+        $inc: { knowledgeVersion: 1, ingestionEpoch: 1 },
         $unset: { verifiedIndex: 1 },
         $push: { websitecontext: { $each: rows } },
       },
