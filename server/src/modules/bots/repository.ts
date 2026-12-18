@@ -4,6 +4,8 @@ import mongoose from "mongoose";
 
 const botSchema = new mongoose.Schema(
   {
+    memoryMode: { type: String, enum: ["off", "shadow", "pilot"] },
+    memoryProvider: { type: Boolean },
     groundingMode: { type: String, enum: ["off", "shadow", "pilot"] },
     hybridActive: String,
     hybridPrevious: String,
@@ -97,6 +99,8 @@ const botSchema = new mongoose.Schema(
 export const Bot = mongoose.model("Bot", botSchema);
 
 export type ChatBot = BotSearchState & {
+  memoryMode?: "off" | "shadow" | "pilot";
+  memoryProvider?: boolean;
   groundingMode?: "off" | "shadow" | "pilot";
   restrictedtopics?: string[];
   language?: string;

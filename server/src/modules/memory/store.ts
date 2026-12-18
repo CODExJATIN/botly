@@ -160,7 +160,9 @@ export async function migrate(
       at: user.timestamp ?? doc.createdAt,
       duration: 0,
       model: "legacy",
-      embedding: Array.isArray(user.embedding?.[0]) ? Array.from(user.embedding[0]) : [],
+      embedding: Array.isArray(user.embedding?.[0])
+        ? Array.from(user.embedding[0])
+        : [],
     });
   }
   const session = await createSession(filter, now, {

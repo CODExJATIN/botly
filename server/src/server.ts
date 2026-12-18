@@ -28,7 +28,7 @@ function shutdown() {
   }, 20000);
   deadline.unref();
   server.close(async () => {
-    services.close();
+    await services.close();
     await disconnect();
     clearTimeout(deadline);
   });
