@@ -8,6 +8,8 @@ export const embeddingVersions = {
   minilm: "minilm-hybrid-qa-v1",
   e5: "multilingual-e5-small-q8-v1",
 } as const;
+// E5 missed the paired quality gate and is available for shadow evaluation only.
+export const servingModels = new Set<ModelName>(["minilm"]);
 export const lexicalVersion = "unicode-identifiers-v1";
 export type Snapshot = {
   legacy: number;

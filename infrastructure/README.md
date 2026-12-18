@@ -61,3 +61,43 @@ backup includes the upload volume. Restore into an isolated project and verify
 the backup before starting workers. Use the operator metrics to watch job
 failures, progress and worker availability. Roll back to existing knowledge by
 disabling the ingestion flags and recreating the API after draining work.
+
+## Phase 4 hybrid retrieval
+
+For a local or pilot environment, run `npm run model:e5` from `server/`
+to prepare the optional, checksum-verified E5 files for shadow comparisons.
+From the repository root, start the API and separate reindex worker:
+
+```sh
+docker compose -f compose.yaml -f compose.hybrid.yaml --profile hybrid up -d --build
+```
+
+Use the same development and ingestion profiles if you also need the Phase 3
+dashboard and workers. In other environments set `HYBRID_SEARCH_ENABLED=true`
+and start the `hybrid` profile. A deployment that evaluates E5 needs the
+pinned artifacts mounted read-only for both API and reindex worker. MiniLM is
+included in the API image. Both worker queues can run independently.
+
+Send the operator bearer token to the following paths under
+`/operator/hybrid/<tenantId>/<botId>`. Botly resolves both IDs and checks
+ownership against MongoDB. Use a private operator network for these controls.
+
+| Operation | Request |
+|---|---|
+| Start reindex | POST `/reindex` with `{"model":"minilm"}` or `{"model":"e5"}` |
+| Inspect active generation and job progress | GET the base path |
+| Retry a failed job | POST `/retry/<generation>` |
+| Evaluate quietly | POST `/rollout` with `{"action":"shadow","generation":"<id>"}` |
+| Activate a verified generation | POST `/rollout` with `{"action":"pilot","generation":"<id>"}` |
+| Expand a pilot | POST `/rollout` with `{"action":"expanded","generation":"<id>"}` |
+| Restore the previous eligible generation or disable hybrid | POST `/rollout` with action `rollback` or `off` |
+
+Reindex after knowledge changes invalidate an active generation. While waiting,
+the bot uses current knowledge through the existing retrieval path. Disabling
+hybrid on the API restores the existing path across the fleet. The hybrid
+collections can be rebuilt from the authoritative MongoDB data after recovery.
+Keep E5 in shadow evaluation until it passes the paired admission criteria.
+
+CI uploads paired quality, warm retrieval latency at 10K chunks, and
+worker recovery and chat latency evidence. The Phase 4 tests run on hosted
+runner hardware. See the artifact reports for measured CPU and memory.

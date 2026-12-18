@@ -10,6 +10,7 @@ import { indexFor, identityOf } from "./backfill.js";
 import { hybridStore, scopedBot } from "./repository.js";
 import {
   passageHash,
+  servingModels,
   sameSnapshot,
   snapshot,
   type BotSearchState,
@@ -92,9 +93,6 @@ export async function retrieveHybrid(
 }
 
 let shadowCount = 0;
-function enabledModel(generation: Generation) {
-  return generation.model !== "e5" || env.HYBRID_E5_ACTIVATION_ENABLED;
-}
 export function hybridRetrieval(
   scope: Scope,
   bot: BotSearchState,
@@ -143,7 +141,7 @@ export function hybridRetrieval(
         });
       }
       const generation = await available(bot.hybridActive);
-      if (generation && enabledModel(generation)) {
+      if (generation && servingModels.has(generation.model)) {
         try {
           const results = await query(generation);
           await current();

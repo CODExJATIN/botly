@@ -7,6 +7,7 @@ import { Bot } from "../bots/repository.js";
 import { exclusive } from "../ingestion/admission.js";
 import {
   modelName,
+  servingModels,
   sameSnapshot,
   snapshot,
   type Generation,
@@ -75,7 +76,7 @@ export async function setRollout(
         action === "rollback" ? previous : generation,
         captured,
       );
-      if (row.model === "e5" && !env.HYBRID_E5_ACTIVATION_ENABLED)
+      if (!servingModels.has(row.model))
         throw new AppError("CONFLICT", "E5 activation is disabled");
       if (row.generation !== active) {
         previous = active;

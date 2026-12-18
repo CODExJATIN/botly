@@ -53,12 +53,6 @@ const schema = z
         path: ["HYBRID_SEARCH_ENABLED"],
         message: "requires Qdrant, queue Redis, and operator authentication",
       });
-    if (v.HYBRID_E5_ACTIVATION_ENABLED && !v.HYBRID_SEARCH_ENABLED)
-      ctx.addIssue({
-        code: "custom",
-        path: ["HYBRID_E5_ACTIVATION_ENABLED"],
-        message: "requires hybrid search",
-      });
     for (const field of [
       "INGESTION_WORKER_ENABLED",
       "INGESTION_DASHBOARD_ENABLED",
