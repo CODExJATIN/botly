@@ -1,3 +1,4 @@
+import { memorySettings } from "../modules/memory/settings.js";
 import { groundingSettings } from "../modules/grounding/settings.js";
 import { hybridSettings } from "../modules/hybrid/settings.js";
 import { ingestionSettings } from "../modules/ingestion/settings.js";
@@ -15,6 +16,7 @@ const schema = z
     ...ingestionSettings,
     ...hybridSettings,
     ...groundingSettings,
+    ...memorySettings,
     NODE_ENV: z
       .enum(["production", "development", "test"])
       .default("development"),
@@ -46,6 +48,22 @@ const schema = z
   })
   .superRefine((v, ctx) => {
     validate(v, ctx);
+    if (
+      v.CONVERSATION_IDLE_HOURS > v.CONVERSATION_LIFETIME_DAYS * 24 ||
+      v.CONVERSATION_LIFETIME_DAYS > v.CONVERSATION_RETENTION_DAYS
+    ) ctx.addIssue({
+      code: "custom",
+      path: ["CONVERSATION_LIFETIME_DAYS"],
+      message: "idle expiry must fit within lifetime and retention",
+    });
+    if (
+      v.CONVERSATION_MEMORY_ENABLED &&
+      (!v.OPERATOR_TOKEN || !v.GROUNDING_ENABLED)
+    ) ctx.addIssue({
+      code: "custom",
+      path: ["CONVERSATION_MEMORY_ENABLED"],
+      message: "requires grounding and operator authentication",
+    });
     if (v.GROUNDING_ENABLED && !v.OPERATOR_TOKEN)
       ctx.addIssue({
         code: "custom",
