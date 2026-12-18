@@ -16,7 +16,6 @@ import { publishedRetrieval } from "../ingestion/publication.js";
 import { retrieval } from "../../infrastructure/rollout.js";
 import type { Runtime } from "../../infrastructure/runtime.js";
 import type { cache } from "../../infrastructure/cache.js";
-import { createHash, randomBytes } from "node:crypto";
 import { bots } from "../bots/index.js";
 import {
   answer,
@@ -24,10 +23,23 @@ import {
   type LLMProvider,
 } from "../rag/index.js";
 import { AppError } from "../../shared/errors.js";
-import { recent, record } from "./repository.js";
+import { controlLegacy, legacyHash, recent, record } from "./repository.js";
+import {
+  control,
+  openSession,
+  scopeOf,
+  tokenFor,
+  withTurn,
+} from "../memory/session.js";
+import { context } from "../memory/context.js";
+import { active, Conversations } from "../memory/store.js";
+import { route, type RewriteProvider } from "../memory/rewrite.js";
+import { memoryEvents } from "../memory/metrics.js";
+import type { ChatBot } from "../bots/repository.js";
 export type Providers = {
   runtime?: Runtime;
   reranker?: Reranker;
+  rewriteProvider?: RewriteProvider;
   cache?: ReturnType<typeof cache>;
   encoder: EmbeddingProvider;
   generator: (name: string) => LLMProvider;
@@ -39,22 +51,170 @@ export async function chat(
   credential: string | undefined,
   timings: Record<string, number>,
   rich = false,
+  idempotency?: string,
 ) {
   const start = performance.now();
   const bot = await bots.byKey(apikey, !!providers.cache);
   if (!bot?.ownerid || !bot._id) throw new AppError("BOT_NOT_FOUND");
-  if (credential !== undefined && !/^[a-f0-9]{64}$/.test(credential))
-    throw new AppError("FORBIDDEN");
-  const token = credential ?? randomBytes(32).toString("hex");
-  const scope = { botId: String(bot._id), tenantId: String(bot.ownerid) };
-  const conversationHash = createHash("sha256")
-    .update([scope.tenantId, scope.botId, token].join(":"))
-    .digest("hex");
+  const token = tokenFor(credential);
+  const scope = scopeOf(bot);
+  const conversationHash = legacyHash(scope, token);
   const filter = { apikey, conversationHash };
-  const previous = credential ? await recent(filter) : null;
-  if (credential && !previous) throw new AppError("FORBIDDEN");
-  const history =
-    previous?.chathistory.map((c) => c.sender + ": " + c.content) ?? [];
+  const started = performance.now();
+  const { session, mode } = await openSession(
+    bot,
+    apikey,
+    token,
+    !!credential,
+    conversationHash,
+  );
+  timings.conversation = performance.now() - started;
+  if (!session) {
+    if (idempotency)
+      throw new AppError(
+        "VALIDATION_ERROR",
+        "Idempotency requires a durable conversation",
+      );
+    const previous = credential ? await recent(filter) : null;
+    if (credential && !previous) throw new AppError("FORBIDDEN");
+    const history =
+      previous?.chathistory.map((c) => c.sender + ": " + c.content) ?? [];
+    const answer = await respond(
+      providers,
+      bot,
+      apikey,
+      message,
+      history,
+      timings,
+      rich,
+    );
+    await record(filter, {
+      message,
+      ...answer,
+      elapsed: performance.now() - start,
+    });
+    return {
+      token,
+      reply: answer.reply,
+      ...(rich && answer.meta ? { meta: answer.meta } : {}),
+    };
+  }
+
+  const { turn, committed } = await withTurn(
+    session,
+    apikey,
+    message,
+    rich,
+    idempotency,
+    async () => {
+      let resolution: Awaited<ReturnType<typeof route>> | undefined;
+      let history: string[] = [];
+      if (mode === "pilot") {
+        const rows = await context(session, providers.runtime?.memoryCache);
+        resolution = await route(
+          message,
+          rows,
+          bot.restrictedtopics ?? [],
+          bot.memoryProvider ? providers.rewriteProvider : undefined,
+        );
+        memoryEvents.inc({ operation: "pilot", result: resolution.outcome });
+      } else {
+        const current = await Conversations.findOne({
+          _id: session._id,
+          revision: session.revision,
+          ...active(new Date()),
+        })
+          .select({ turns: { $slice: -3 } })
+          .lean();
+        history =
+          current?.turns.flatMap((row) => [
+            "user: " + row.message,
+            "bot: " + row.reply,
+          ]) ?? [];
+        if (mode === "shadow")
+          observeShadow(
+            message,
+            session,
+            bot.restrictedtopics ?? [],
+            providers.runtime,
+          );
+      }
+      const answer = await respond(
+        providers,
+        bot,
+        apikey,
+        message,
+        history,
+        timings,
+        rich,
+        resolution,
+      );
+      return { message, ...answer, duration: performance.now() - start };
+    },
+  );
+  if (committed && mode === "pilot")
+    void providers.runtime?.summaries?.schedule({
+      id: session._id,
+      revision: turn.revision,
+    });
+  return {
+    token,
+    reply: turn.reply,
+    ...(rich && turn.meta ? { meta: turn.meta } : {}),
+  };
+}
+
+let shadowWork = 0;
+function observeShadow(
+  message: string,
+  session: import("../memory/store.js").Session,
+  topics: string[],
+  runtime?: Runtime,
+) {
+  if (shadowWork >= 2) return;
+  shadowWork++;
+  setImmediate(() => {
+    void context(session, runtime?.memoryCache)
+      .then((rows) => route(message, rows, topics))
+      .then(
+        (result) =>
+          memoryEvents.inc({ operation: "shadow", result: result.outcome }),
+        () => memoryEvents.inc({ operation: "shadow", result: "error" }),
+      )
+      .finally(() => shadowWork--);
+  });
+}
+
+export async function closeConversation(
+  apikey: string,
+  token: string | undefined,
+  deletion: boolean,
+  runtime?: Runtime,
+) {
+  if (await control(apikey, token, deletion, runtime)) return;
+  const bot = await bots.byKey(apikey);
+  if (
+    !bot ||
+    !token ||
+    !(await controlLegacy(
+      { apikey, conversationHash: legacyHash(scopeOf(bot), token) },
+      deletion,
+    ))
+  )
+    throw new AppError("CONVERSATION_RESTART");
+}
+
+async function respond(
+  providers: Providers,
+  bot: ChatBot,
+  apikey: string,
+  message: string,
+  history: string[],
+  timings: Record<string, number>,
+  rich: boolean,
+  resolution?: Awaited<ReturnType<typeof route>>,
+) {
+  const scope = scopeOf(bot);
   const sources = bot.websitecontext.map((ctx, i) => ({
     ...scope,
     id: String(ctx._id ?? i),
@@ -87,11 +247,19 @@ export async function chat(
           legacy,
         )
       : legacy;
-  const retriever = hybridRetrieval(scope, bot, message, baseline);
+  const resolved =
+    resolution?.outcome === "resolved" ? resolution.query : undefined;
+  const retriever = hybridRetrieval(scope, bot, resolved ?? message, baseline);
+  const memoryOutcome =
+    resolution?.outcome === "restricted" || resolution?.outcome === "clarify"
+      ? resolution.outcome
+      : undefined;
   const input = {
     ...scope,
     instructions: bot.prompt,
     message,
+    resolved,
+    memoryOutcome,
     history,
     topics: bot.restrictedtopics ?? [],
   };
@@ -124,6 +292,7 @@ export async function chat(
           (current.configVersion ?? 0) !== (bot.configVersion ?? 0) ||
           current.hybridActive !== bot.hybridActive ||
           current.groundingMode !== bot.groundingMode ||
+          current.apikey !== apikey ||
           !supportsLanguage(current.language)
         )
           throw new AppError(
@@ -162,12 +331,5 @@ export async function chat(
       timings,
     ));
   }
-  await record(filter, {
-    message,
-    reply: response.text,
-    embedding,
-    model: response.model,
-    elapsed: performance.now() - start,
-  });
-  return { token, reply: response.text, ...(rich && meta ? { meta } : {}) };
+  return { reply: response.text, model: response.model, embedding, meta };
 }

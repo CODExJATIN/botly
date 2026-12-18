@@ -15,9 +15,9 @@ const ChatSection = ({
   setIsTyping,
 }) => {
   const conversation = useRef({});
-  useEffect(() => {
+  useEffect(() => () => {
     conversation.current = {};
-  }, [selectedBot]);
+  }, [selectedBot.apikey]);
   const quickPrompts = [
     "Tell me about your capabilities",
     "How can you help me?",
@@ -53,22 +53,41 @@ const ChatSection = ({
     fetchFAQs();
   }, [selectedBot]);
 
-  const clearChat = () => {
+  const initialMessage = (content) => ({
+    id: crypto.randomUUID(),
+    role: "assistant",
+    content,
+    timestamp: new Date(),
+  });
+
+  const clearChat = async () => {
+    const active = conversation.current;
+    if (active.resetting) return;
+    active.resetting = true;
+    try {
+      if (active.token) {
+        await axios.post("/bot-api/conversation/reset", {}, {
+          headers: { apikey: selectedBot.apikey, "X-Conversation-Token": active.token },
+        });
+      }
+    } catch (error) {
+      if (conversation.current !== active) return;
+      if (error.response?.data?.code !== "CONVERSATION_RESTART") {
+        active.resetting = false;
+        setMessages((prev) => [...prev, initialMessage("Couldn’t reset the conversation. Try again.")]);
+        return;
+      }
+    }
+    if (conversation.current !== active) return;
     conversation.current = {};
-    setMessages([
-      {
-        id: "1",
-        role: "assistant",
-        content: `Hello! I'm ${selectedBot.botname}. How can I assist you today?`,
-        timestamp: new Date(),
-      },
-    ]);
+    setIsTyping(false);
+    setMessages([initialMessage(`Hello! I'm ${selectedBot.botname}. How can I assist you today?`)]);
   };
 
   const handleSendMessage = async (e) => {
     e.preventDefault();
-    if (!inputMessage.trim() || isTyping) return;
     const active = conversation.current;
+    if (!inputMessage.trim() || isTyping || active.resetting) return;
 
     const userMessage = {
       id: Date.now().toString(),
@@ -106,8 +125,15 @@ const ChatSection = ({
       };
 
       setMessages((prev) => [...prev, botMessage]);
-    } catch {
+    } catch (error) {
       if (conversation.current !== active) return;
+      if (active.token && error.response?.data?.code === "CONVERSATION_RESTART") {
+        conversation.current = {};
+        setMessages([initialMessage("A new conversation has started. Send your message again.")]);
+        setInputMessage(userMessage.content);
+        setIsTyping(false);
+        return;
+      }
       const errorMessage = {
         id: (Date.now() + 1).toString(),
         role: "assistant",
@@ -116,7 +142,7 @@ const ChatSection = ({
       };
       setMessages((prev) => [...prev, errorMessage]);
     } finally {
-      setIsTyping(false);
+      if (conversation.current === active) setIsTyping(false);
     }
   };
 

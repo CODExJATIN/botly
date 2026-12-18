@@ -2,6 +2,7 @@ import mongoose from "mongoose";
 
 const dashboardSchema = new mongoose.Schema(
   {
+    conversationCredentialRevoked: { type: Boolean, select: false },
     conversationMigrated: { type: Boolean, select: false },
     conversationHash: { type: String, index: true, select: false },
     ipaddress: {
@@ -53,7 +54,13 @@ export const analytics = {
   rotate: (apikey: string, newKey: string) =>
     Dashboard.updateMany(
       { apikey },
-      { $set: { apikey: newKey, conversationMigrated: true } },
+      {
+        $set: {
+          apikey: newKey,
+          conversationCredentialRevoked: true,
+          conversationMigrated: true,
+        },
+      },
     ),
   first: (apikey: string) => Dashboard.findOne({ apikey }).lean(),
   samples: (apikey: string) =>

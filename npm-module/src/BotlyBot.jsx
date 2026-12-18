@@ -1,11 +1,15 @@
 import GroundedReply from "./GroundedReply.jsx";
 import React, { useState, useEffect, useRef } from "react";
-import { FiSend, FiMessageCircle, FiX, FiZap } from "react-icons/fi";
+import { FiSend, FiMessageCircle, FiX, FiZap, FiRotateCcw } from "react-icons/fi";
 import { BsRobot } from "react-icons/bs";
 import axios from "axios";
 import "./botly.css";
 
-export default function BotlyBot({
+export default function BotlyBot(props) {
+  return <BotlySession key={props.apikey} {...props} />;
+}
+
+function BotlySession({
   apikey,
   primaryColor = "#1d4ed8",
   secondaryColor = "#f8fafc",
@@ -20,13 +24,33 @@ export default function BotlyBot({
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
   const chatRef = useRef(null);
-  const token = useRef(undefined);
-  useEffect(() => {
-    token.current = undefined;
-  }, [apikey]);
+  const conversation = useRef({});
+  const endpoint = `${import.meta.env.VITE_API_URL}/bot-api`;
+
+  const reset = async () => {
+    const active = conversation.current;
+    if (loading || active.resetting) return;
+    active.resetting = true;
+    try {
+      if (active.token) {
+        await axios.post(endpoint + "/conversation/reset", {}, {
+          headers: { apikey, "X-Conversation-Token": active.token },
+        });
+      }
+    } catch (error) {
+      if (error.response?.data?.code !== "CONVERSATION_RESTART") {
+        active.resetting = false;
+        setMessages((prev) => [...prev, { sender: "bot", text: "Couldn’t reset the conversation. Try again." }]);
+        return;
+      }
+    }
+    conversation.current = {};
+    setMessages([{ sender: "bot", text: initialMessage }]);
+  };
 
   const handleSend = async () => {
-    if (!input.trim() || loading) return;
+    const active = conversation.current;
+    if (!input.trim() || loading || active.resetting) return;
     const userMessage = { sender: "user", text: input };
     setMessages((prev) => [...prev, userMessage]);
     setInput("");
@@ -34,17 +58,17 @@ export default function BotlyBot({
 
     try {
       const response = await axios.post(
-        `${import.meta.env.VITE_API_URL}/bot-api/botResponse`,
+        endpoint + "/botResponse",
         { userMessage: input },
         {
           headers: {
             apikey,
             "X-Botly-Response-Format": "grounded-v1",
-            "X-Conversation-Token": token.current,
+            "X-Conversation-Token": active.token,
           },
         },
       );
-      token.current = response.headers["x-conversation-token"];
+      active.token = response.headers["x-conversation-token"];
       setMessages((prev) => [
         ...prev,
         {
@@ -53,7 +77,13 @@ export default function BotlyBot({
           text: response.data.data || "Sorry, I didn’t understand that.",
         },
       ]);
-    } catch {
+    } catch (error) {
+      if (active.token && error.response?.data?.code === "CONVERSATION_RESTART") {
+        conversation.current = {};
+        setMessages([{ sender: "bot", text: "A new conversation has started. Send your message again." }]);
+        setInput(userMessage.text);
+        return;
+      }
       setMessages((prev) => [
         ...prev,
         { sender: "bot", text: "Error contacting bot server." },
@@ -98,13 +128,18 @@ export default function BotlyBot({
               )}
               <h2 className="text-lg font-medium">{title}</h2>
             </div>
-            <button
+            <div className="flex items-center gap-3 text-white">
+              <button onClick={reset} aria-label="Reset conversation" disabled={loading}>
+                <FiRotateCcw size={18} />
+              </button>
+              <button
               onClick={() => setOpen(false)}
               aria-label="Close chat"
               className="text-white hover:scale-110 transition"
             >
               <FiX size={20} />
-            </button>
+              </button>
+            </div>
           </div>
 
           {/* Messages */}
