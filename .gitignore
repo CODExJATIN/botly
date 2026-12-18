@@ -34,3 +34,5 @@ dump.rdb
 
 # OS-Specific Files
 Thumbs.db
+# Candidate-specific Phase 6 benchmark output
+server/benchmarks/reports/memory-*.json

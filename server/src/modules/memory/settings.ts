@@ -13,7 +13,8 @@ export const memorySettings = {
     .min(7)
     .max(90)
     .default(30),
-  CONVERSATION_REWRITE_VENDOR: z
-    .enum(["gemini", "openrouter", "mistral"])
-    .optional(),
+  CONVERSATION_REWRITE_VENDOR: z.preprocess(
+    (value) => (value === "" ? undefined : value),
+    z.enum(["gemini", "openrouter", "mistral"]).optional(),
+  ),
 };

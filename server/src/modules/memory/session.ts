@@ -61,7 +61,7 @@ export async function openSession(
     (!session && exists && mode !== "off")
   )
     throw new AppError("CONVERSATION_RESTART");
-  if (session) await finishMigration(session);
+  if (session) await finishMigration(session, key);
   return { session, mode };
 }
 
@@ -72,11 +72,12 @@ export async function withTurn<
   apikey: string,
   message: string,
   rich: boolean,
+  evidenceVersion: string,
   idempotency: string | undefined,
   work: () => Promise<T>,
 ) {
   const request = idempotency
-    ? { key: hash(idempotency), digest: hash([message, rich]) }
+    ? { key: hash(idempotency), digest: hash([message, rich]), evidenceVersion }
     : undefined;
   const checkKey = async () => {
     if (
@@ -92,6 +93,11 @@ export async function withTurn<
     const prior = await replay(session._id, request);
     if (prior) {
       await checkKey();
+      if (prior.request?.evidenceVersion !== evidenceVersion)
+        throw new AppError(
+          "CONFLICT",
+          "Knowledge or policy changed since the original request",
+        );
       return { turn: prior, committed: false };
     }
   }

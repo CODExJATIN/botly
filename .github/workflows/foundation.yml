@@ -81,6 +81,9 @@ jobs:
           test -s benchmarks/reports/grounding-quality.json
           test -s benchmarks/reports/grounding-latency.json
           test -s benchmarks/reports/grounding-ui.json
+          jq -e ' .conversationMemory == true ' benchmarks/reports/grounding-ui.json
+          test -s benchmarks/reports/memory-quality.json
+          test -s benchmarks/reports/memory-latency.json
       - uses: actions/upload-artifact@v4
         if: always()
         with:

@@ -10,7 +10,7 @@ export type Turn = Reply & {
   duration: number;
   model: string;
   embedding: number[];
-  request?: { key: string; digest: string };
+  request?: { key: string; digest: string; evidenceVersion: string };
 };
 export type Reference = { revision: number; text: string };
 export type Summary = { coveredRevision: number; references: Reference[] };

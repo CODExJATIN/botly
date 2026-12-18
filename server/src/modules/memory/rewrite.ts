@@ -51,15 +51,24 @@ export function localRewrite(message: string, history: Reference[]): Route {
       ? { outcome: "clarify" }
       : { outcome: "standalone", query: message };
   if (unknown.test(message)) return { outcome: "clarify" };
-  const row = allowedRows(history).at(-1);
-  if (!row || unsafeReference.test(row.text)) return { outcome: "clarify" };
-  const values = anchor(row);
-  if (values.length !== 1) return { outcome: "clarify" };
-  return {
-    outcome: "resolved",
-    query: canonical(message, values[0]),
-    source: row.revision,
-  };
+  for (const row of allowedRows(history).slice().reverse()) {
+    let values = anchor(row);
+    if (!values.length && referent.test(row.text) && !unknown.test(row.text))
+      continue;
+    const correction = /^(?:actually|correction)\b[\s\S]*?,\s*not\s+/i.exec(
+      row.text,
+    );
+    if (correction) values = explicit(correction[0].split(/,\s*not\s+/i)[0]);
+    else if (unsafeReference.test(row.text)) break;
+    if (values.length === 1)
+      return {
+        outcome: "resolved",
+        query: canonical(message, values[0]),
+        source: row.revision,
+      };
+    break;
+  }
+  return { outcome: "clarify" };
 }
 
 const output = z

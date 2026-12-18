@@ -1,3 +1,4 @@
+import { revokeCredential } from "../memory/store.js";
 import { randomUUID } from "node:crypto";
 import { AppError } from "../../shared/errors.js";
 import { analytics } from "../dashboard/index.js";
@@ -11,9 +12,18 @@ export async function checkOwner(owner: string, key: string) {
   if (!(await bots.owns(owner, key))) missing();
 }
 export async function rotate(owner: string, key: string) {
+  const bot = await bots.byKey(key);
+  if (!bot || String(bot.ownerid) !== owner) missing();
+  const scope = { tenantId: owner, botId: String(bot._id) };
+  // Fence existing summary and turn work before replacing the key, then
+  // catch sessions admitted concurrently under the previous credential.
+  await revokeCredential(scope, key);
   const next = randomUUID();
   if (!(await bots.update(owner, key, { apikey: next }))) missing();
-  await analytics.rotate(key, next);
+  await Promise.all([
+    analytics.rotate(key, next),
+    revokeCredential(scope, key),
+  ]);
   return next;
 }
 async function enrich(input: unknown, encoder: Encoder) {

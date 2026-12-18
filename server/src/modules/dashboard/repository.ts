@@ -3,6 +3,7 @@ import mongoose from "mongoose";
 const dashboardSchema = new mongoose.Schema(
   {
     conversationCredentialRevoked: { type: Boolean, select: false },
+    conversationSessionId: { type: String, select: false },
     conversationMigrated: { type: Boolean, select: false },
     conversationHash: { type: String, index: true, select: false },
     ipaddress: {

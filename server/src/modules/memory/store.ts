@@ -76,6 +76,16 @@ export const active = (now: Date) => ({
   absoluteUntil: { $gt: now },
   purgeAt: { $gt: now },
 });
+export function revokeCredential(scope: Scope, key: string) {
+  return Conversations.updateMany(
+    {
+      ...scope,
+      credentialVersion: credentialVersion(key),
+      revoked: { $exists: false },
+    },
+    { $set: { revoked: new Date() }, $unset: { lease: 1, summary: 1 } },
+  );
+}
 export function expired(
   session: Pick<Session, "revoked" | "idleUntil" | "absoluteUntil" | "purgeAt">,
   now: Date,
@@ -145,6 +155,7 @@ export async function migrate(
     apikey,
     conversationHash,
     conversationMigrated: { $ne: true },
+    conversationCredentialRevoked: { $ne: true },
   }).lean();
   if (!doc || expired(deadlines(doc.createdAt, doc.updatedAt), now))
     return null;
@@ -171,19 +182,40 @@ export async function migrate(
     last: doc.updatedAt,
     legacy: String(doc._id),
   });
-  await finishMigration(session);
   return session;
 }
 
-export async function finishMigration(session: Session) {
-  if (session.legacy)
-    await Dashboard.updateOne(
-      { _id: session.legacy, conversationMigrated: { $ne: true } },
-      {
-        $set: { conversationMigrated: true, chathistory: [] },
+export async function finishMigration(session: Session, apikey: string) {
+  if (!session.legacy) return;
+  const result = await Dashboard.updateOne(
+    {
+      _id: session.legacy,
+      apikey,
+      conversationMigrated: { $ne: true },
+      conversationCredentialRevoked: { $ne: true },
+    },
+    {
+      $set: {
+        conversationMigrated: true,
+        conversationSessionId: session._id,
+        chathistory: [],
       },
-      { timestamps: false },
-    );
+    },
+    { timestamps: false },
+  );
+  if (
+    result.matchedCount ||
+    (await Dashboard.exists({
+      _id: session.legacy,
+      apikey,
+      conversationSessionId: session._id,
+      conversationCredentialRevoked: { $ne: true },
+    }))
+  )
+    return;
+  await revoke(session);
+  await erase(session);
+  throw new AppError("CONVERSATION_RESTART");
 }
 
 const conflict = () =>

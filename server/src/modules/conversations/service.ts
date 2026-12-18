@@ -32,7 +32,7 @@ import {
   withTurn,
 } from "../memory/session.js";
 import { context } from "../memory/context.js";
-import { active, Conversations } from "../memory/store.js";
+import { active, Conversations, hash } from "../memory/store.js";
 import { route, type RewriteProvider } from "../memory/rewrite.js";
 import { memoryEvents } from "../memory/metrics.js";
 import type { ChatBot } from "../bots/repository.js";
@@ -105,6 +105,13 @@ export async function chat(
     apikey,
     message,
     rich,
+    hash([
+      snapshot(bot),
+      bot.configVersion,
+      bot.hybridActive,
+      bot.groundingMode,
+      mode,
+    ]),
     idempotency,
     async () => {
       let resolution: Awaited<ReturnType<typeof route>> | undefined;
