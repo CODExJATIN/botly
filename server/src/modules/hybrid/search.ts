@@ -1,6 +1,9 @@
 import { env } from "../../config/env.js";
 import { AppError } from "../../shared/errors.js";
-import { bounded } from "../../infrastructure/connections.js";
+import {
+  bounded,
+  DependencyTimeout,
+} from "../../infrastructure/connections.js";
 import type {
   RetrievalProvider,
   RetrievedChunk,
@@ -18,7 +21,12 @@ import {
 } from "./contracts.js";
 import { hybridEncoder } from "./encoder.js";
 import { fuse, type Hit } from "./fusion.js";
-import { branchLatency, overlap, routeOutcomes } from "./metrics.js";
+import {
+  branchFailures,
+  branchLatency,
+  overlap,
+  routeOutcomes,
+} from "./metrics.js";
 
 type Embed = (text: string) => Promise<number[]>;
 type Branches = {
@@ -32,6 +40,12 @@ async function timed<T>(branch: "dense" | "bm25", run: () => Promise<T>) {
   const end = branchLatency.startTimer({ branch });
   try {
     return await bounded(run, 450);
+  } catch (error) {
+    branchFailures.inc({
+      branch,
+      reason: error instanceof DependencyTimeout ? "timeout" : "error",
+    });
+    throw error;
   } finally {
     end();
   }

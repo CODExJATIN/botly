@@ -23,6 +23,12 @@ export function redisConnection(
   client.on("reconnecting", onReconnect);
   return client;
 }
+export class DependencyTimeout extends AppError {
+  constructor() {
+    super("DEPENDENCY_UNAVAILABLE");
+  }
+}
+
 export async function bounded<T>(
   action: () => Promise<T>,
   timeout: number,
@@ -32,10 +38,7 @@ export async function bounded<T>(
     return await Promise.race([
       action(),
       new Promise<never>((_, reject) => {
-        timer = setTimeout(
-          () => reject(new AppError("DEPENDENCY_UNAVAILABLE")),
-          timeout,
-        );
+        timer = setTimeout(() => reject(new DependencyTimeout()), timeout);
       }),
     ]);
   } finally {

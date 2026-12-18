@@ -20,3 +20,10 @@ export const routeOutcomes = new Counter({
   labelNames: ["outcome"],
   registers,
 });
+
+export const branchFailures = new Counter({
+  name: "botly_hybrid_branch_failures_total",
+  help: "Hybrid branch failures, including deadline expiry",
+  labelNames: ["branch", "reason"],
+  registers,
+});

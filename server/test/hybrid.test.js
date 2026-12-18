@@ -1,3 +1,4 @@
+import { branchFailures } from "../src/modules/hybrid/metrics.js";
 import { beforeAll, afterAll, it, expect } from "vitest";
 import mongoose from "mongoose";
 import { MongoMemoryServer } from "mongodb-memory-server-core";
@@ -537,6 +538,12 @@ it("measures warm end-to-end retrieval with ten thousand indexed chunks", async 
     await hybridStore().chunks.insertMany(points.map((point) => point.chunk));
     await index.put(job, points);
   }
+  const totalFailures = async (reason) =>
+    (await branchFailures.get()).values
+      .filter((row) => row.labels.reason === reason)
+      .reduce((total, row) => total + row.value, 0);
+  const errors = await totalFailures("error");
+  const timeouts = await totalFailures("timeout");
   const times = [];
   for (let i = 0; i < 110; i++) {
     const token = "L-" + i * 83;
@@ -563,8 +570,8 @@ it("measures warm end-to-end retrieval with ten thousand indexed chunks", async 
     p95: p95(times),
     concurrency: 1,
     syntheticDenseVectors: true,
-    errors: 0,
-    timeouts: 0,
+    errors: (await totalFailures("error")) - errors,
+    timeouts: (await totalFailures("timeout")) - timeouts,
   };
   await report("latency", data);
   expect(data.p95).toBeLessThan(500);
