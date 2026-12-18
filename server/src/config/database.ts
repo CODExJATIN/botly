@@ -1,3 +1,4 @@
+import { hybridIndexes } from "../modules/hybrid/repository.js";
 import { indexes } from "../modules/ingestion/store.js";
 import mongoose from "mongoose";
 import { env } from "./env.js";
@@ -7,5 +8,6 @@ export async function connect() {
   await mongoose.connect(env.MONGODB_URL, { serverSelectionTimeoutMS: 10000 });
   await User.init();
   if (env.INGESTION_V2_ENABLED) await indexes();
+  if (env.HYBRID_SEARCH_ENABLED) await hybridIndexes();
 }
 export const disconnect = () => mongoose.disconnect();

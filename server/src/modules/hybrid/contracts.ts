@@ -44,10 +44,10 @@ export type BotSearchState = {
   ingestionVersion?: number;
   ingestionEpoch?: number;
   ingestionDeleted?: string[];
-  hybridActive?: string;
-  hybridPrevious?: string;
-  hybridShadow?: string;
-  hybridRollout?: "pilot" | "expanded";
+  hybridActive?: string | null;
+  hybridPrevious?: string | null;
+  hybridShadow?: string | null;
+  hybridRollout?: "pilot" | "expanded" | null;
 };
 export const digest = (value: unknown) =>
   createHash("sha256").update(JSON.stringify(value)).digest("hex");
