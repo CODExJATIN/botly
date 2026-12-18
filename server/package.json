@@ -17,7 +17,8 @@
     "model": "sh benchmarks/model.sh",
     "eval:retrieval": "sha256sum -c benchmarks/model.sha256 && node benchmarks/embed.mjs && node benchmarks/run.mjs --baseline && node benchmarks/run.mjs",
     "eval:compare": "node benchmarks/compare.mjs",
-    "eval:generation": "sha256sum -c benchmarks/model.sha256 && node benchmarks/generation.mjs"
+    "eval:generation": "sha256sum -c benchmarks/model.sha256 && node benchmarks/generation.mjs",
+    "model:e5": "sh benchmarks/model-e5.sh"
   },
   "keywords": [],
   "author": "",
