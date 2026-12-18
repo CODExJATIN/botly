@@ -401,12 +401,25 @@ it("compares four pinned retrieval variants on the legacy and Phase 4 labeled fi
   const minilm = await seed("minilm", all);
   const e5 = await seed("e5", all);
   const scores = Object.fromEntries(
-    ["baseline", "minilmHybrid", "e5Dense", "e5Hybrid"].map((key) => [key, {}]),
+    [
+      "baseline",
+      "publishedMiniLMDense",
+      "minilmHybrid",
+      "e5Dense",
+      "e5Hybrid",
+    ].map((key) => [key, {}]),
   );
   for (const test of queries) {
     const q = await legacy.embed(test.query);
     const rankings = await Promise.all([
       baseline.search({ ...baselineScope, embedding: q, limit: 15 }),
+      retrieveHybrid(
+        minilm.job,
+        test.query,
+        async () => q,
+        minilm.index,
+        "dense",
+      ),
       retrieveHybrid(minilm.job, test.query, minilm.encoder.query),
       retrieveHybrid(e5.job, test.query, e5.encoder.query, e5.index, "dense"),
       retrieveHybrid(e5.job, test.query, e5.encoder.query),
@@ -463,11 +476,15 @@ it("compares four pinned retrieval variants on the legacy and Phase 4 labeled fi
     ) + "\n",
   );
   expect(overall("minilmHybrid")).toBeGreaterThanOrEqual(
-    Math.max(0.9, overall("baseline")),
+    Math.max(0.9, overall("baseline"), overall("publishedMiniLMDense")),
   );
   expect(min.hits / min.n).toBeGreaterThanOrEqual(0.95);
   expect(min.rr / min.n).toBeGreaterThanOrEqual(
-    scores.baseline.identifier.rr / scores.baseline.identifier.n,
+    Math.max(
+      scores.baseline.identifier.rr / scores.baseline.identifier.n,
+      scores.publishedMiniLMDense.identifier.rr /
+        scores.publishedMiniLMDense.identifier.n,
+    ),
   );
 }, 120000);
 
@@ -674,3 +691,69 @@ it("recovers checkpointed reindexing after a worker crash without affecting chat
     await stopWorker(worker);
   }
 }, 90000);
+
+it("rejects stale verification after a legacy edit or knowledge rollback", async () => {
+  const bot = await makeBot();
+  await Bot.updateOne(
+    { _id: bot.botId },
+    { $set: { ingestionVersion: 5, ingestionEpoch: 8 } },
+  );
+  const initial = await Bot.findById(bot.botId).lean();
+  const build = (
+    await ctl("post", "/reindex", bot).send({ model: "minilm" }).expect(202)
+  ).body.generation;
+  const { backfill } = await import("../src/modules/hybrid/backfill.js");
+  await Bot.updateOne(
+    { _id: bot.botId },
+    { $inc: { knowledgeVersion: 1, ingestionEpoch: 1 } },
+  );
+  await expect(
+    backfill(await queueRecord(build), async () => {}),
+  ).rejects.toMatchObject({ code: "CONFLICT" });
+  await hybridStore().generations.updateOne(
+    { generation: build },
+    { $set: { status: "verified" } },
+  );
+  await Bot.updateOne(
+    { _id: bot.botId },
+    {
+      $set: {
+        knowledgeVersion: initial.knowledgeVersion ?? 0,
+        ingestionVersion: 2,
+      },
+      $inc: { ingestionEpoch: 1 },
+    },
+  );
+  await ctl("post", "/rollout", bot)
+    .send({ action: "pilot", generation: build })
+    .expect(409);
+  expect((await ctl("get", "", bot).expect(200)).body.active).toBeNull();
+});
+it("retains accepted reindex jobs through a Redis outage and retries a failed Qdrant connection", async () => {
+  const bot = await makeBot();
+  const accepted = (
+    await ctl("post", "/reindex", bot).send({ model: "minilm" }).expect(202)
+  ).body.generation;
+  let worker = childWorker({ REDIS_QUEUE_URL: "redis://:fixture@127.0.0.1:1" });
+  try {
+    await wait(1000);
+    expect((await queueRecord(accepted)).status).toBe("pending");
+    await stopWorker(worker, "SIGKILL");
+    worker = childWorker({ QDRANT_URL: "http://127.0.0.1:1" });
+    await expect
+      .poll(async () => (await queueRecord(accepted)).error, { timeout: 15000 })
+      .toBe("DEPENDENCY_UNAVAILABLE");
+    expect((await queueRecord(accepted)).attempts).toBe(1);
+    await stopWorker(worker);
+    worker = childWorker();
+    await expect
+      .poll(async () => (await queueRecord(accepted)).status, {
+        timeout: 20000,
+      })
+      .toBe("verified");
+    expect((await queueRecord(accepted)).attempts).toBe(2);
+    expect((await ctl("get", "", bot).expect(200)).body.active).toBeNull();
+  } finally {
+    await stopWorker(worker);
+  }
+}, 60000);
