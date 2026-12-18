@@ -1,0 +1,6 @@
+services:
+  api:
+    environment:
+      GROUNDING_ENABLED: "true"
+    volumes:
+      - ./server/.cache/reranker:/app/.cache/reranker:ro

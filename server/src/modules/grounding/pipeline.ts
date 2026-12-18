@@ -155,7 +155,7 @@ export function shadowGrounding(
   if (shadowWork >= 2) return;
   shadowWork++;
   setImmediate(() => {
-    void bounded(() => assess(deps, input, {}), 750)
+    void assess(deps, input, {})
       .then(
         (result) => observe(result.decision.outcome),
         () => observe("failure"),

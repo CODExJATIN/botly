@@ -22,15 +22,19 @@ jobs:
           cache-dependency-path: |
             server/package-lock.json
             client/package-lock.json
+            npm-module/package-lock.json
       - run: npm ci
       - run: npm run lint && npm run typecheck
-      - run: npm run model && npm run model:e5
+      - run: npm run model && npm run model:e5 && npm run model:reranker
       - run: npm run coverage -- --reporter=default --reporter=junit --outputFile.junit=coverage/tests.xml
       - run: npm run eval:retrieval && npm run eval:compare
       - name: Check Next.js client
         working-directory: client
         env:
           BOTLY_API_ORIGIN: http://127.0.0.1:18417
+        run: npm ci && npm run lint && npm run build
+      - name: Build the widget
+        working-directory: npm-module
         run: npm ci && npm run lint && npm run build
       - name: Verify Next.js proxy and real MiniLM indexing
         run: |
@@ -74,6 +78,9 @@ jobs:
           test -s benchmarks/reports/hybrid-latency.json
           test -s benchmarks/reports/hybrid-recovery.json
           test -s benchmarks/reports/hybrid-compose.json
+          test -s benchmarks/reports/grounding-quality.json
+          test -s benchmarks/reports/grounding-latency.json
+          test -s benchmarks/reports/grounding-ui.json
       - uses: actions/upload-artifact@v4
         if: always()
         with:

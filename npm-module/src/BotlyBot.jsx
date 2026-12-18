@@ -100,6 +100,7 @@ export default function BotlyBot({
             </div>
             <button
               onClick={() => setOpen(false)}
+              aria-label="Close chat"
               className="text-white hover:scale-110 transition"
             >
               <FiX size={20} />
@@ -155,6 +156,7 @@ export default function BotlyBot({
               />
               <button
                 onClick={handleSend}
+                aria-label="Send message"
                 className="p-2 text-white rounded-full shadow-md hover:scale-105 transition"
                 style={{ backgroundColor: primaryColor }}
               >
@@ -173,6 +175,7 @@ export default function BotlyBot({
       {!open && (
         <button
           onClick={() => setOpen(true)}
+          aria-label="Open chat"
           className="fixed bottom-5 right-5 md:right-6 w-14 h-14 rounded-full shadow-xl flex items-center justify-center text-white text-2xl hover:scale-110 transition z-50"
           style={{ backgroundColor: primaryColor }}
         >
