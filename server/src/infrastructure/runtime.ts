@@ -1,3 +1,4 @@
+import { hybridMetricsRegistry } from "../modules/hybrid/metrics.js";
 import { ingestionMetrics } from "../modules/ingestion/metrics.js";
 import { Counter, Histogram, Registry, Gauge } from "prom-client";
 import { timingSafeEqual } from "node:crypto";
@@ -10,7 +11,11 @@ import { isReady } from "../config/database.js";
 import { logger } from "../middleware/operations.js";
 
 export function runtime(
-  config: Settings & { NODE_ENV: string; INGESTION_V2_ENABLED?: boolean },
+  config: Settings & {
+    NODE_ENV: string;
+    INGESTION_V2_ENABLED?: boolean;
+    HYBRID_SEARCH_ENABLED?: boolean;
+  },
 ) {
   const registry = new Registry();
   const collectIngestion = config.INGESTION_V2_ENABLED
@@ -122,7 +127,14 @@ export function runtime(
         if (!config.METRICS_ENABLED) return res.sendStatus(404);
         await dependencies();
         if (isReady()) await collectIngestion?.();
-        return res.type(registry.contentType).send(await registry.metrics());
+        return res
+          .type(registry.contentType)
+          .send(
+            (await registry.metrics()) +
+              (config.HYBRID_SEARCH_ENABLED
+                ? await hybridMetricsRegistry.metrics()
+                : ""),
+          );
       });
     },
     close() {

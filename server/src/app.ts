@@ -1,3 +1,4 @@
+import { hybridRoutes } from "./modules/hybrid/operator.js";
 import { ingestionRoutes } from "./modules/ingestion/routes.js";
 import swagger from "swagger-ui-express";
 import { openapi } from "./openapi.js";
@@ -23,6 +24,7 @@ export function createApp(
   app.use("/docs", swagger.serve, swagger.setup(openapi));
   app.get("/health/live", (_req, res) => res.json({ ok: true }));
   providers.runtime?.routes(app);
+  app.use("/operator/hybrid", express.json({ limit: "4kb" }), hybridRoutes());
   app.get("/health/ready", async (_req, res) => {
     const ok = providers.runtime ? await providers.runtime.ready() : isReady();
     res.status(ok ? 200 : 503).json({ ok });
