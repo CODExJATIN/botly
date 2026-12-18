@@ -25,6 +25,8 @@ export type GroundingDeps = {
 };
 export type GroundingInput = Scope & {
   message: string;
+  resolved?: string;
+  memoryOutcome?: "restricted" | "clarify";
   instructions: string;
   history: string[];
   topics: string[];
@@ -50,10 +52,16 @@ export async function assess(
   let decision: Decision;
   let hits = 0;
   try {
-    if (restricted(input.message, input.topics)) {
+    const query = input.resolved ?? input.message;
+    if (
+      restricted(input.message, input.topics) ||
+      restricted(query, input.topics)
+    ) {
       decision = { outcome: "restricted", evidence: [] };
+    } else if (input.memoryOutcome) {
+      decision = { outcome: input.memoryOutcome, evidence: [] };
     } else {
-      embedding = await deps.encoder.embed(input.message);
+      embedding = await deps.encoder.embed(query);
       const rows = await deps.retriever.search({
         tenantId: input.tenantId,
         botId: input.botId,
@@ -65,7 +73,7 @@ export async function assess(
       const started = performance.now();
       try {
         decision = await decide(
-          input.message,
+          query,
           rows,
           input.topics,
           assertVerifiedRanking(deps.reranker),
@@ -109,6 +117,7 @@ export async function groundedAnswer(
         instructions: input.instructions,
         history: input.history.slice(-6),
         message: input.message,
+        resolved: input.resolved,
         evidence: evidence.map(({ id, input, output }) => ({
           id,
           input,

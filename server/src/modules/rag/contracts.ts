@@ -26,6 +26,7 @@ export type GenerationRequest = {
   evidence: RetrievedChunk[];
   history: string[];
   message: string;
+  resolved?: string;
   grounding?: { repair: boolean };
 };
 export type GenerationResponse = {
