@@ -1,3 +1,4 @@
+import { hybridSettings } from "../modules/hybrid/settings.js";
 import { ingestionSettings } from "../modules/ingestion/settings.js";
 import { infrastructure, validate } from "../infrastructure/settings.js";
 import { z } from "zod";
@@ -11,6 +12,7 @@ const schema = z
   .object({
     ...infrastructure,
     ...ingestionSettings,
+    ...hybridSettings,
     NODE_ENV: z
       .enum(["production", "development", "test"])
       .default("development"),
@@ -42,6 +44,15 @@ const schema = z
   })
   .superRefine((v, ctx) => {
     validate(v, ctx);
+    if (
+      v.HYBRID_SEARCH_ENABLED &&
+      (!v.QDRANT_ENABLED || !v.REDIS_QUEUE_ENABLED || !v.OPERATOR_TOKEN)
+    )
+      ctx.addIssue({
+        code: "custom",
+        path: ["HYBRID_SEARCH_ENABLED"],
+        message: "requires Qdrant, queue Redis, and operator authentication",
+      });
     for (const field of [
       "INGESTION_WORKER_ENABLED",
       "INGESTION_DASHBOARD_ENABLED",

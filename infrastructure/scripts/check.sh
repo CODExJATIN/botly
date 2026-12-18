@@ -8,15 +8,17 @@ infrastructure/scripts/bootstrap.sh
 dc --profile monitoring config -q
 dc -f compose.yaml -f compose.dev.yaml config -q
 dc -f compose.yaml -f compose.prod.yaml config -q
+dc -f compose.yaml -f compose.hybrid.yaml --profile hybrid config -q
 dc pull mongo queue cache qdrant
 export API_PORT=18417
 export CORS_ORIGIN=http://localhost:3000,http://127.0.0.1:3217
 export INGESTION_V2_ENABLED=true
+export HYBRID_SEARCH_ENABLED=true
 export INGESTION_DASHBOARD_ENABLED=true
 dc up -d --no-build --wait --wait-timeout 30 || { dc logs api | grep -E "Invalid configuration fields|initialization failed|Could not bind" || true; exit 1; }
 cleanup(){
  if [[ -n ${web_pid:-} ]]; then kill "$web_pid" || true; fi
- dc --profile ingestion down -v
+ dc --profile ingestion --profile hybrid down -v
 }
 trap cleanup EXIT
 set -a
@@ -80,6 +82,9 @@ recovery=infrastructure/scripts/recovery.sh
 head -c 100 "$BACKUP_DIR"/*.gpg > "$BACKUP_DIR/truncated"
 if "$recovery" verify "$BACKUP_DIR/truncated"; then exit 1; fi
 echo "Recovery verified on $GITHUB_SHA" > "$report/recovery.txt"
+dc --profile hybrid up -d --no-build reindex
+INGESTION_API_ORIGIN="$url" node server/benchmarks/hybrid-compose.mjs > "$report/hybrid-compose.json"
+dc --profile hybrid stop -t 20 reindex
 dc exec -T -e SHA="$GITHUB_SHA" -e SCALE="$SCALE" -e IMAGES="$(dc config --images | sort -u | xargs)" -e LIMITS="api 2 cores 1536MiB, qdrant 2 cores 2GiB, cache 0.5 cores 384MiB" api node --input-type=module < <(sed 's|../dist/|./dist/|g' server/benchmarks/infrastructure.mjs) > "$report/network.json"
 jq -e '.errors==0 and .search.samples==100' "$report/network.json"
 { echo '# Network benchmark'; echo '~~~json'; cat "$report/network.json"; echo '~~~'; } > "$report/network.md"

@@ -61,3 +61,4 @@ benchmarks/reports/ingestion-ui.json
 benchmarks/reports/ingestion-retrieval.json
 benchmarks/reports/ingestion-recovery.json
 benchmarks/reports/ingestion-chat.json
+benchmarks/reports/hybrid-*.json

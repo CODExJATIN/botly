@@ -24,7 +24,7 @@ jobs:
             client/package-lock.json
       - run: npm ci
       - run: npm run lint && npm run typecheck
-      - run: npm run model
+      - run: npm run model && npm run model:e5
       - run: npm run coverage -- --reporter=default --reporter=junit --outputFile.junit=coverage/tests.xml
       - run: npm run eval:retrieval && npm run eval:compare
       - name: Check Next.js client
@@ -70,6 +70,10 @@ jobs:
           test -s benchmarks/reports/ingestion-recovery.json
           test -s benchmarks/reports/ingestion-retrieval.json
           test -s benchmarks/reports/ingestion-chat.json
+          test -s benchmarks/reports/hybrid-quality.json
+          test -s benchmarks/reports/hybrid-latency.json
+          test -s benchmarks/reports/hybrid-recovery.json
+          test -s benchmarks/reports/hybrid-compose.json
       - uses: actions/upload-artifact@v4
         if: always()
         with:

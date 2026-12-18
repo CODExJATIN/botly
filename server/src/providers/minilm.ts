@@ -41,7 +41,7 @@ export function miniLM(path: string, load = initialize): EmbeddingProvider {
   };
 }
 
-export async function ingestionEncoder(path: string) {
+export async function ingestionEncoder(path: string, maximum = 256) {
   const { pipeline } = await import("@huggingface/transformers");
   const encoder = await pipeline("feature-extraction", resolve(path), {
     dtype: "q8",
@@ -49,7 +49,7 @@ export async function ingestionEncoder(path: string) {
     session_options: { intraOpNumThreads: 1 },
   });
   const configured = [
-    256,
+    maximum,
     Number(encoder.tokenizer.model_max_length),
     Number(encoder.model.config.max_position_embeddings),
   ];

@@ -1,3 +1,4 @@
+import { hybridRetrieval } from "../hybrid/search.js";
 import { env } from "../../config/env.js";
 import { publishedRetrieval } from "../ingestion/publication.js";
 import { retrieval } from "../../infrastructure/rollout.js";
@@ -63,18 +64,19 @@ export async function chat(
     sources,
     bot.verifiedIndex,
   );
+  const baseline =
+    env.INGESTION_V2_ENABLED && bot.ingestionVersion
+      ? publishedRetrieval(
+          scope,
+          bot.ingestionVersion,
+          bot.ingestionDeleted ?? [],
+          legacy,
+        )
+      : legacy;
   const { response, embedding } = await answer(
     {
       encoder: providers.encoder,
-      retriever:
-        env.INGESTION_V2_ENABLED && bot.ingestionVersion
-          ? publishedRetrieval(
-              scope,
-              bot.ingestionVersion,
-              bot.ingestionDeleted ?? [],
-              legacy,
-            )
-          : legacy,
+      retriever: hybridRetrieval(scope, bot, message, baseline),
       generator: providers.generator(model),
     },
     { ...scope, instructions: bot.prompt, message, history },

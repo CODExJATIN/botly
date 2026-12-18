@@ -1,8 +1,13 @@
+import type { BotSearchState } from "../hybrid/contracts.js";
 import { AppError } from "../../shared/errors.js";
 import mongoose from "mongoose";
 
 const botSchema = new mongoose.Schema(
   {
+    hybridActive: String,
+    hybridPrevious: String,
+    hybridShadow: String,
+    hybridRollout: { type: String, enum: ["pilot", "expanded"] },
     ingestionVersion: { type: Number, default: 0 },
     ingestionSequence: { type: Number, default: 0 },
     ingestionEpoch: { type: Number, default: 0 },
@@ -90,7 +95,7 @@ const botSchema = new mongoose.Schema(
 
 export const Bot = mongoose.model("Bot", botSchema);
 
-export type ChatBot = {
+export type ChatBot = BotSearchState & {
   ingestionVersion?: number;
   ingestionDeleted?: string[];
   configVersion?: number;

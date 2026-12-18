@@ -30,6 +30,7 @@ services:
       JWT_SECRET: ${JWT_SECRET:?}
       OPERATOR_TOKEN: ${OPERATOR_TOKEN:?}
       METRICS_ENABLED: "true"
+      HYBRID_SEARCH_ENABLED: ${HYBRID_SEARCH_ENABLED:-false}
       INGESTION_V2_ENABLED: ${INGESTION_V2_ENABLED:-false}
       INGESTION_DASHBOARD_ENABLED: ${INGESTION_DASHBOARD_ENABLED:-false}
       VECTOR_PROVIDER: ${VECTOR_PROVIDER:-legacy}
@@ -66,6 +67,18 @@ services:
       <<: *api-environment
       INGESTION_WORKER_ENABLED: "true"
     volumes: [ingestion:/app/.data/ingestion]
+    depends_on:
+      api: {condition: service_healthy}
+  reindex:
+    profiles: [hybrid]
+    image: botly:foundation
+    command: [node, dist/reindex-worker.js]
+    networks: [data]
+    cpus: ${REINDEX_CPUS:-1}
+    mem_limit: ${REINDEX_LIMIT:-1536m}
+    stop_grace_period: 20s
+    environment:
+      <<: *api-environment
     depends_on:
       api: {condition: service_healthy}
   mongo:

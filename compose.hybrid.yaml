@@ -1,0 +1,11 @@
+services:
+  api:
+    environment:
+      HYBRID_SEARCH_ENABLED: "true"
+    volumes:
+      - ./server/.cache/e5:/app/.cache/e5:ro
+  reindex:
+    environment:
+      HYBRID_SEARCH_ENABLED: "true"
+    volumes:
+      - ./server/.cache/e5:/app/.cache/e5:ro
