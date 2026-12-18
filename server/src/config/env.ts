@@ -1,3 +1,4 @@
+import { groundingSettings } from "../modules/grounding/settings.js";
 import { hybridSettings } from "../modules/hybrid/settings.js";
 import { ingestionSettings } from "../modules/ingestion/settings.js";
 import { infrastructure, validate } from "../infrastructure/settings.js";
@@ -13,6 +14,7 @@ const schema = z
     ...infrastructure,
     ...ingestionSettings,
     ...hybridSettings,
+    ...groundingSettings,
     NODE_ENV: z
       .enum(["production", "development", "test"])
       .default("development"),
@@ -44,6 +46,12 @@ const schema = z
   })
   .superRefine((v, ctx) => {
     validate(v, ctx);
+    if (v.GROUNDING_ENABLED && !v.OPERATOR_TOKEN)
+      ctx.addIssue({
+        code: "custom",
+        path: ["GROUNDING_ENABLED"],
+        message: "requires operator authentication",
+      });
     if (
       v.HYBRID_SEARCH_ENABLED &&
       (!v.QDRANT_ENABLED || !v.REDIS_QUEUE_ENABLED || !v.OPERATOR_TOKEN)

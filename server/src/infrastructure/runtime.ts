@@ -1,3 +1,4 @@
+import { groundingRegistry } from "../modules/grounding/metrics.js";
 import { hybridMetricsRegistry } from "../modules/hybrid/metrics.js";
 import { ingestionMetrics } from "../modules/ingestion/metrics.js";
 import { Counter, Histogram, Registry, Gauge } from "prom-client";
@@ -15,6 +16,7 @@ export function runtime(
     NODE_ENV: string;
     INGESTION_V2_ENABLED?: boolean;
     HYBRID_SEARCH_ENABLED?: boolean;
+    GROUNDING_ENABLED?: boolean;
   },
 ) {
   const registry = new Registry();
@@ -131,6 +133,9 @@ export function runtime(
           .type(registry.contentType)
           .send(
             (await registry.metrics()) +
+              (config.GROUNDING_ENABLED
+                ? await groundingRegistry.metrics()
+                : "") +
               (config.HYBRID_SEARCH_ENABLED
                 ? await hybridMetricsRegistry.metrics()
                 : ""),

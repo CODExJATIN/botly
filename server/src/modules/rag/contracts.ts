@@ -7,8 +7,13 @@ export type Source = Scope & {
 };
 export type RetrievedChunk = Pick<Source, "id" | "input" | "output"> & {
   score: number;
+  sourceId?: string;
 };
-export type RetrievalQuery = Scope & { embedding: number[]; limit: number };
+export type RetrievalQuery = Scope & {
+  embedding: number[];
+  limit: number;
+  grounding?: boolean;
+};
 export interface RetrievalProvider {
   search(query: RetrievalQuery): Promise<RetrievedChunk[]>;
 }
@@ -21,6 +26,7 @@ export type GenerationRequest = {
   evidence: RetrievedChunk[];
   history: string[];
   message: string;
+  grounding?: { repair: boolean };
 };
 export type GenerationResponse = {
   text: string;
