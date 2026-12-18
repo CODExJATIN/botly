@@ -5,7 +5,7 @@ import {
 } from "../grounding/pipeline.js";
 import { sourceLabels } from "../grounding/sources.js";
 import { supportsLanguage } from "../grounding/profile.js";
-import { localReranker } from "../grounding/reranker.js";
+import { configuredReranker } from "../grounding/reranker.js";
 import { groundingOutcomes, invalidCitations } from "../grounding/metrics.js";
 import { sameSnapshot, snapshot } from "../hybrid/contracts.js";
 import { scopedBot } from "../hybrid/repository.js";
@@ -32,7 +32,6 @@ export type Providers = {
   encoder: EmbeddingProvider;
   generator: (name: string) => LLMProvider;
 };
-let local: ReturnType<typeof localReranker> | undefined;
 export async function chat(
   providers: Providers,
   apikey: string,
@@ -115,8 +114,7 @@ export async function chat(
       retriever,
       generator,
       reranker:
-        providers.reranker ??
-        (local ??= localReranker(env.GROUNDING_MODEL_PATH)),
+        providers.reranker ?? configuredReranker(env.GROUNDING_MODEL_PATH),
       decorate: (evidence) =>
         sourceLabels(scope, captured.imported, captured.deleted, evidence),
       async fresh() {

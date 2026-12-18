@@ -130,3 +130,13 @@ export function localReranker(path: string): Reranker {
     },
   };
 }
+
+const instances = new Map<string, Reranker>();
+export function configuredReranker(path: string) {
+  let ranker = instances.get(path);
+  if (!ranker) {
+    ranker = localReranker(path);
+    instances.set(path, ranker);
+  }
+  return ranker;
+}

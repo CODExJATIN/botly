@@ -1,4 +1,3 @@
-import { bounded } from "../../infrastructure/connections.js";
 import { AppError } from "../../shared/errors.js";
 import type {
   EmbeddingProvider,

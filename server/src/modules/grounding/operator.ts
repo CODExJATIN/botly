@@ -6,7 +6,7 @@ import { Bot } from "../bots/repository.js";
 import { operatorAuthorized } from "../hybrid/operator.js";
 import { scopedBot } from "../hybrid/repository.js";
 import { profile, supportsLanguage } from "./profile.js";
-import { verifyReranker } from "./reranker.js";
+import { configuredReranker } from "./reranker.js";
 
 export function groundingRoutes() {
   const router = Router();
@@ -38,7 +38,17 @@ export function groundingRoutes() {
           "CONFLICT",
           "Bot language has no approved grounding profile",
         );
-      await verifyReranker(env.GROUNDING_MODEL_PATH);
+      await configuredReranker(env.GROUNDING_MODEL_PATH).rank(
+        "Can I open a support ticket?",
+        [
+          {
+            id: "warmup",
+            input: "Opening a support ticket",
+            output: "Contact the support desk.",
+            score: 1,
+          },
+        ],
+      );
     }
     const result = await Bot.updateOne(
       {
