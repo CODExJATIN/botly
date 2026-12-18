@@ -56,6 +56,7 @@ export async function retrieveHybrid(
   embed: Embed,
   branches: Branches = indexFor(job.model),
   method: "hybrid" | "dense" = "hybrid",
+  includeSource = false,
 ) {
   const dense = timed("dense", async () =>
     branches.dense(job, await embed(text)),
@@ -102,6 +103,7 @@ export async function retrieveHybrid(
       input: row.input,
       output: row.output,
       score: hit.score,
+      ...(includeSource ? { sourceId: row.sourceId } : {}),
     };
   });
 }
@@ -132,9 +134,14 @@ export function hybridRetrieval(
         "Knowledge changed during retrieval",
       );
   }
-  async function query(generation: Generation) {
-    return retrieveHybrid(generation, text, async (message) =>
-      (await hybridEncoder(generation.model)).query(message),
+  async function query(generation: Generation, grounding = false) {
+    return retrieveHybrid(
+      generation,
+      text,
+      async (message) => (await hybridEncoder(generation.model)).query(message),
+      undefined,
+      "hybrid",
+      grounding,
     );
   }
   return {
@@ -157,10 +164,13 @@ export function hybridRetrieval(
       const generation = await available(bot.hybridActive);
       if (generation && servingModels.has(generation.model)) {
         try {
-          const results = await query(generation);
+          const results = await query(generation, request.grounding);
           await current();
           routeOutcomes.inc({ outcome: "active" });
-          return results.slice(0, Math.min(request.limit, 3));
+          return results.slice(
+            0,
+            Math.min(request.limit, request.grounding ? 15 : 3),
+          );
         } catch (error) {
           if (!transient(error))
             throw new AppError(

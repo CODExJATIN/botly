@@ -101,3 +101,29 @@ Keep E5 in shadow evaluation until it passes the paired admission criteria.
 CI uploads paired quality, warm retrieval latency at 10K chunks, and
 worker recovery and chat latency evidence. The Phase 4 tests run on hosted
 runner hardware. See the artifact reports for measured CPU and memory.
+
+## Phase 5 grounded answers
+
+Prepare the pinned reranker from the server directory with
+`npm run model:reranker`. Start the API with the local model mounted read-only.
+
+```sh
+docker compose -f compose.yaml -f compose.grounding.yaml up -d --build
+```
+
+Grounding is off by default. Using the operator bearer token, send GET or POST
+to `/operator/grounding/<tenantId>/<botId>`. POST accepts a mode of `off`,
+`shadow`, or `pilot`. Use `off` to roll back per bot. The current pinned
+profile is for English bots. Run shadow first and review evidence before
+moving a bot to pilot.
+
+The Playground and widget request `grounded-v1` using
+`X-Botly-Response-Format`. Existing clients keep the text envelope. Linkless
+sources appear as labels. Operators can inspect outcome counts, rejected
+citations, and the per-stage numeric timings. Cited text still has to pass
+validation after the model generates a reply.
+
+Mandatory CI uses real local embeddings and reranking with fixture generation
+or verified extraction. The factual-support results cover these fixtures.
+Audit your selected external generation model against the same held-out
+corpus before production rollout. EC2 deployment stays disabled.

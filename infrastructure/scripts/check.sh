@@ -3,15 +3,15 @@ set -euo pipefail
 cd "$(dirname "$0")/../.."
 report=server/benchmarks/reports
 mkdir -p "$report"
-dc(){ docker compose "$@"; }
+dc(){ docker compose -f compose.yaml -f compose.grounding.yaml "$@"; }
 infrastructure/scripts/bootstrap.sh
 dc --profile monitoring config -q
-dc -f compose.yaml -f compose.dev.yaml config -q
-dc -f compose.yaml -f compose.prod.yaml config -q
-dc -f compose.yaml -f compose.hybrid.yaml --profile hybrid config -q
+docker compose -f compose.yaml -f compose.dev.yaml config -q
+docker compose -f compose.yaml -f compose.prod.yaml config -q
+docker compose -f compose.yaml -f compose.hybrid.yaml --profile hybrid config -q
 dc pull mongo queue cache qdrant
 export API_PORT=18417
-export CORS_ORIGIN=http://localhost:3000,http://127.0.0.1:3217
+export CORS_ORIGIN=http://localhost:3000,http://127.0.0.1:3217,http://127.0.0.1:3218
 export INGESTION_V2_ENABLED=true
 export HYBRID_SEARCH_ENABLED=true
 export INGESTION_DASHBOARD_ENABLED=true
@@ -24,7 +24,7 @@ trap cleanup EXIT
 set -a
 source .env
 set +a
-export CORS_ORIGIN=http://localhost:3000,http://127.0.0.1:3217
+export CORS_ORIGIN=http://localhost:3000,http://127.0.0.1:3217,http://127.0.0.1:3218
 url=http://127.0.0.1:18417
 probe(){
  curl -fsS -H "Authorization: Bearer $OPERATOR_TOKEN" "$url/health/dependencies" | jq -e ".services.$1.ok == $2" >/dev/null
@@ -84,6 +84,7 @@ if "$recovery" verify "$BACKUP_DIR/truncated"; then exit 1; fi
 echo "Recovery verified on $GITHUB_SHA" > "$report/recovery.txt"
 dc --profile hybrid up -d --no-build reindex
 INGESTION_API_ORIGIN="$url" node server/benchmarks/hybrid-compose.mjs > "$report/hybrid-compose.json"
+INGESTION_API_ORIGIN="$url" node client/scripts/smoke-grounding.mjs > "$report/grounding-ui.json"
 dc --profile hybrid stop -t 20 reindex
 dc exec -T -e SHA="$GITHUB_SHA" -e SCALE="$SCALE" -e IMAGES="$(dc config --images | sort -u | xargs)" -e LIMITS="api 2 cores 1536MiB, qdrant 2 cores 2GiB, cache 0.5 cores 384MiB" api node --input-type=module < <(sed 's|../dist/|./dist/|g' server/benchmarks/infrastructure.mjs) > "$report/network.json"
 jq -e '.errors==0 and .search.samples==100' "$report/network.json"

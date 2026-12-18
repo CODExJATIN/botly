@@ -1,3 +1,15 @@
+import {
+  groundedAnswer,
+  shadowGrounding,
+  type GroundingDeps,
+} from "../grounding/pipeline.js";
+import { sourceLabels } from "../grounding/sources.js";
+import { supportsLanguage } from "../grounding/profile.js";
+import { configuredReranker } from "../grounding/reranker.js";
+import { groundingOutcomes, invalidCitations } from "../grounding/metrics.js";
+import { sameSnapshot, snapshot } from "../hybrid/contracts.js";
+import { scopedBot } from "../hybrid/repository.js";
+import type { GroundedMeta, Reranker } from "../grounding/contracts.js";
 import { hybridRetrieval } from "../hybrid/search.js";
 import { env } from "../../config/env.js";
 import { publishedRetrieval } from "../ingestion/publication.js";
@@ -15,6 +27,7 @@ import { AppError } from "../../shared/errors.js";
 import { recent, record } from "./repository.js";
 export type Providers = {
   runtime?: Runtime;
+  reranker?: Reranker;
   cache?: ReturnType<typeof cache>;
   encoder: EmbeddingProvider;
   generator: (name: string) => LLMProvider;
@@ -25,6 +38,7 @@ export async function chat(
   message: string,
   credential: string | undefined,
   timings: Record<string, number>,
+  rich = false,
 ) {
   const start = performance.now();
   const bot = await bots.byKey(apikey, !!providers.cache);
@@ -73,15 +87,81 @@ export async function chat(
           legacy,
         )
       : legacy;
-  const { response, embedding } = await answer(
-    {
+  const retriever = hybridRetrieval(scope, bot, message, baseline);
+  const input = {
+    ...scope,
+    instructions: bot.prompt,
+    message,
+    history,
+    topics: bot.restrictedtopics ?? [],
+  };
+  const generator = () => providers.generator(model);
+  const enabled =
+    env.GROUNDING_ENABLED &&
+    supportsLanguage(bot.language) &&
+    bot.groundingMode !== "off";
+  let meta: GroundedMeta | undefined;
+  let response: { text: string; model: string };
+  let embedding: number[];
+  let deps: GroundingDeps | undefined;
+  if (
+    enabled &&
+    (bot.groundingMode === "pilot" || bot.groundingMode === "shadow")
+  ) {
+    const captured = snapshot(bot);
+    deps = {
       encoder: providers.encoder,
-      retriever: hybridRetrieval(scope, bot, message, baseline),
-      generator: providers.generator(model),
-    },
-    { ...scope, instructions: bot.prompt, message, history },
-    timings,
-  );
+      retriever,
+      generator,
+      reranker:
+        providers.reranker ?? configuredReranker(env.GROUNDING_MODEL_PATH),
+      decorate: (evidence) =>
+        sourceLabels(scope, captured.imported, captured.deleted, evidence),
+      async fresh() {
+        const current = await scopedBot(scope);
+        if (
+          !sameSnapshot(snapshot(current), captured) ||
+          (current.configVersion ?? 0) !== (bot.configVersion ?? 0) ||
+          current.hybridActive !== bot.hybridActive ||
+          current.groundingMode !== bot.groundingMode ||
+          !supportsLanguage(current.language)
+        )
+          throw new AppError(
+            "DEPENDENCY_UNAVAILABLE",
+            "Knowledge or policy changed during the answer",
+          );
+      },
+    };
+  }
+  if (bot.groundingMode === "pilot" && deps) {
+    try {
+      const result = await groundedAnswer(deps, input, timings);
+      groundingOutcomes.inc({ mode: "pilot", outcome: result.meta.outcome });
+      invalidCitations.inc(result.invalid);
+      if (!rich && result.hits === 0 && result.meta.outcome === "abstain")
+        throw new AppError("NOT_FOUND", "No matching knowledge");
+      response = result;
+      embedding = result.embedding;
+      meta = result.meta;
+    } catch (error) {
+      groundingOutcomes.inc({ mode: "pilot", outcome: "error" });
+      throw error;
+    }
+  } else {
+    if (deps)
+      shadowGrounding(deps, input, (outcome) =>
+        groundingOutcomes.inc({ mode: "shadow", outcome }),
+      );
+    ({ response, embedding } = await answer(
+      {
+        encoder: providers.encoder,
+        retriever,
+        generator: generator(),
+      },
+      input,
+      timings,
+    ));
+  }
   await record(filter, {
     message,
     reply: response.text,
@@ -89,5 +169,5 @@ export async function chat(
     model: response.model,
     elapsed: performance.now() - start,
   });
-  return { token, reply: response.text };
+  return { token, reply: response.text, ...(rich && meta ? { meta } : {}) };
 }

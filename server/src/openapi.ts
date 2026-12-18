@@ -94,6 +94,29 @@ const error = {
     }),
   ),
 };
+const groundingHeader = {
+  in: "header",
+  name: "X-Botly-Response-Format",
+  required: false,
+  schema: { enum: ["grounded-v1"] },
+  description:
+    "Opt in to grounding metadata when the bot is serving a grounded pilot",
+};
+const citationNumber = { type: "integer", minimum: 1 };
+const groundingMeta = object({
+  outcome: { enum: ["answer", "clarify", "abstain", "restricted"] },
+  citations: array(
+    object(
+      {
+        number: citationNumber,
+        label: string,
+        url: { type: "string", format: "uri" },
+      },
+      ["number", "label"],
+    ),
+  ),
+  claims: array(object({ text: string, citations: array(citationNumber) })),
+});
 function operation(
   path: string,
   method: "get" | "post",
@@ -109,12 +132,16 @@ function operation(
   const content = json(
     raw
       ? data
-      : object({
-          statusCode: { const: code },
-          success: { const: true },
-          message: string,
-          data,
-        }),
+      : object(
+          {
+            statusCode: { const: code },
+            success: { const: true },
+            message: string,
+            data,
+            ...(chat ? { meta: groundingMeta } : {}),
+          },
+          chat ? ["statusCode", "success", "message", "data"] : undefined,
+        ),
   );
   const response = {
     description: summary,
@@ -146,7 +173,7 @@ function operation(
                   ? { botKey: [] }
                   : { session: [] },
             ],
-      ...(chat ? { parameters: [token] } : {}),
+      ...(chat ? { parameters: [token, groundingHeader] } : {}),
       ...(body
         ? {
             requestBody: {

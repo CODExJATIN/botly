@@ -44,8 +44,6 @@ const ChatSection = ({
           (item) => item.representative,
         );
 
-        console.log("FAQs:", faqStrings);
-
         setFaqs(faqStrings);
       } catch (error) {
         console.log(error);
@@ -84,7 +82,6 @@ const ChatSection = ({
     setIsTyping(true);
 
     try {
-      //   console.log("API:",selectedBot);
       const response = await axios.post(
         `/bot-api/botResponse`,
         { userMessage: inputMessage },
@@ -92,6 +89,7 @@ const ChatSection = ({
           headers: {
             apikey: selectedBot.apikey,
             "X-Conversation-Token": active.token,
+            "X-Botly-Response-Format": "grounded-v1",
           },
         },
       );
@@ -102,6 +100,7 @@ const ChatSection = ({
       const botMessage = {
         id: (Date.now() + 1).toString(),
         role: "assistant",
+        meta: response.data.meta,
         content: response.data.data || "Sorry, I didn’t understand that.",
         timestamp: new Date(),
       };

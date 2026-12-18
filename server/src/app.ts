@@ -1,3 +1,4 @@
+import { groundingRoutes } from "./modules/grounding/operator.js";
 import { hybridRoutes } from "./modules/hybrid/operator.js";
 import { ingestionRoutes } from "./modules/ingestion/routes.js";
 import swagger from "swagger-ui-express";
@@ -25,6 +26,11 @@ export function createApp(
   app.get("/health/live", (_req, res) => res.json({ ok: true }));
   providers.runtime?.routes(app);
   app.use("/operator/hybrid", express.json({ limit: "4kb" }), hybridRoutes());
+  app.use(
+    "/operator/grounding",
+    express.json({ limit: "4kb" }),
+    groundingRoutes(),
+  );
   app.get("/health/ready", async (_req, res) => {
     const ok = providers.runtime ? await providers.runtime.ready() : isReady();
     res.status(ok ? 200 : 503).json({ ok });

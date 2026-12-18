@@ -1,3 +1,4 @@
+import { groundedFormat, groundedHeader } from "../grounding/contracts.js";
 import { Router } from "express";
 import { rateLimit, ipKeyGenerator } from "express-rate-limit";
 import { z } from "zod";
@@ -32,13 +33,18 @@ export function chatRoutes(providers: Providers) {
         userMessage,
         req.get("X-Conversation-Token"),
         res.locals.timings,
+        req.get(groundedHeader) === groundedFormat,
       );
-      res.set("X-Conversation-Token", result.token).status(201).json({
-        statusCode: 201,
-        success: true,
-        message: "bot response",
-        data: result.reply,
-      });
+      res
+        .set("X-Conversation-Token", result.token)
+        .status(201)
+        .json({
+          statusCode: 201,
+          success: true,
+          message: "bot response",
+          data: result.reply,
+          ...(result.meta ? { meta: result.meta } : {}),
+        });
     },
   );
   return router;
