@@ -16,6 +16,7 @@ COPY --from=build /app/.cache/minilm ./.cache/minilm
 COPY --from=build /app/dist ./dist
 COPY package.json ./
 COPY benchmarks/e5.sha256 benchmarks/e5.sha256
+COPY benchmarks/reranker.sha256 benchmarks/reranker.sha256
 RUN install -d -o node -g node -m 0700 /app/.data/ingestion
 USER node
 EXPOSE 8001
