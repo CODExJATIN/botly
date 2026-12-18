@@ -1,3 +1,4 @@
+import { memoryRoutes } from "./modules/memory/operator.js";
 import { groundingRoutes } from "./modules/grounding/operator.js";
 import { hybridRoutes } from "./modules/hybrid/operator.js";
 import { ingestionRoutes } from "./modules/ingestion/routes.js";
@@ -25,6 +26,7 @@ export function createApp(
   app.use("/docs", swagger.serve, swagger.setup(openapi));
   app.get("/health/live", (_req, res) => res.json({ ok: true }));
   providers.runtime?.routes(app);
+  app.use("/operator/memory", express.json({ limit: "4kb" }), memoryRoutes());
   app.use("/operator/hybrid", express.json({ limit: "4kb" }), hybridRoutes());
   app.use(
     "/operator/grounding",

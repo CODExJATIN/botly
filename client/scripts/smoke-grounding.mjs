@@ -167,6 +167,42 @@ try {
     "How much are the employees paid?",
     "Restricted topic",
   );
+  const memoryEnabled = process.env.CONVERSATION_MEMORY_ENABLED === "true";
+  if (memoryEnabled) {
+    const controls = "/operator/memory" + pathname;
+    await call(controls, { mode: "pilot" });
+    for (const [target, resetName] of [[page, "Reset"], [widgetPage, "Reset conversation"]]) {
+      const reset = target.getByRole("button", { name: resetName, exact: true });
+      await reset.click();
+      await target.getByText("Restricted topic", { exact: true }).waitFor({ state: "detached" });
+      await chat(target, "How do I fix E402?", /Rinse the inlet filter and restart the pump\./);
+      const prior = await target.getByRole("link", { name: "Source 1", exact: true }).count();
+      const field = target.getByPlaceholder("Type your message...");
+      await field.fill("How do I fix it?");
+      const answer = target.waitForResponse(
+        (reply) => reply.url().endsWith("/bot-api/botResponse") && reply.request().method() === "POST",
+      );
+      await field.press("Enter");
+      const reply = await answer;
+      assert.equal(reply.status(), 201);
+      const details = await reply.json();
+      assert.equal(details.meta.outcome, "answer");
+      assert.equal(details.meta.citations.length, 1);
+      assert.equal(details.data, "Rinse the inlet filter and restart the pump.");
+      await target.getByRole("link", { name: "Source 1", exact: true }).nth(prior).waitFor();
+
+      // Revoke this visitor's token out of band to exercise the restart notice.
+      const resetResponse = await context.request.post(apiOrigin + "/bot-api/conversation/reset", {
+        headers: { apikey: bot.apikey, "X-Conversation-Token": reply.headers()["x-conversation-token"] },
+      });
+      assert.equal(resetResponse.status(), 204);
+      await chat(target, "How do I fix it?", "A new conversation has started. Send your message again.");
+      assert.equal(await target.getByRole("link", { name: "Source 1", exact: true }).count(), 0);
+      await chat(target, "How do I fix it?", "Clarification needed");
+    }
+    await call(controls, { mode: "off" });
+    assert.equal((await call(controls)).mode, "off");
+  }
   await call(grounding, { mode: "off" });
   assert.equal((await call(grounding)).mode, "off");
   console.log(
@@ -176,6 +212,7 @@ try {
       keyboardCitation: true,
       linklessSource: true,
       allOutcomes: true,
+      conversationMemory: memoryEnabled,
       rollback: true,
     }),
   );

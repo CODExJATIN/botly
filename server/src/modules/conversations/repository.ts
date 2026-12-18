@@ -1,3 +1,5 @@
+import { createHash } from "node:crypto";
+import type { Scope } from "../rag/contracts.js";
 import { Dashboard } from "../dashboard/repository.js";
 type Conversation = { apikey: string; conversationHash: string };
 type Turn = {
@@ -8,7 +10,7 @@ type Turn = {
   elapsed: number;
 };
 export function recent(filter: Conversation) {
-  return Dashboard.findOne(filter)
+  return Dashboard.findOne({ ...filter, conversationMigrated: { $ne: true } })
     .select({ chathistory: { $slice: -6 } })
     .lean<{ chathistory: { sender: string; content: string }[] }>();
 }
@@ -33,4 +35,22 @@ export function record(filter: Conversation, turn: Turn) {
     },
     { upsert: true },
   );
+}
+
+export const legacyHash = (scope: Scope, token: string) =>
+  createHash("sha256")
+    .update([scope.tenantId, scope.botId, token].join(":"))
+    .digest("hex");
+export async function controlLegacy(filter: Conversation, deletion: boolean) {
+  const result = await Dashboard.updateOne(
+    { ...filter, conversationCredentialRevoked: { $ne: true } },
+    {
+      $set: {
+        conversationMigrated: true,
+        ...(deletion ? { chathistory: [] } : {}),
+      },
+    },
+    { timestamps: false },
+  );
+  return Boolean(result.matchedCount);
 }

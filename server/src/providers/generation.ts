@@ -7,6 +7,7 @@ type Options = {
   model: string;
   timeout: number;
   attempts: number;
+  signal?: AbortSignal;
 };
 export type Vendor = "gemini" | "openrouter" | "mistral";
 const endpoints = {
@@ -47,6 +48,7 @@ function messages(request: GenerationRequest) {
         faq: request.evidence,
         history: request.history,
         question: request.message,
+        resolved: request.resolved,
       }),
     },
   ];
@@ -60,7 +62,7 @@ export function provider(
     async generate(input) {
       if (!options.key || !Object.hasOwn(endpoints, vendor))
         throw new AppError("PROVIDER_UNAVAILABLE");
-      const signal = AbortSignal.timeout(options.timeout);
+      const signal = options.signal ?? AbortSignal.timeout(options.timeout);
       const body = JSON.stringify({
         model: options.model,
         messages: messages(input),

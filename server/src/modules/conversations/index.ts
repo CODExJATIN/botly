@@ -2,7 +2,7 @@ import { groundedFormat, groundedHeader } from "../grounding/contracts.js";
 import { Router } from "express";
 import { rateLimit, ipKeyGenerator } from "express-rate-limit";
 import { z } from "zod";
-import { chat, type Providers } from "./service.js";
+import { chat, closeConversation, type Providers } from "./service.js";
 import { AppError } from "../../shared/errors.js";
 import { keyOf } from "../../shared/http.js";
 export type { Providers };
@@ -27,13 +27,24 @@ export function chatRoutes(providers: Providers) {
       const { userMessage } = z
         .object({ userMessage: z.string().trim().min(1).max(8000) })
         .parse(req.body);
+      const credential = req.get("X-Conversation-Token");
+      const idempotency = req.get("Idempotency-Key");
+      if (
+        idempotency !== undefined &&
+        (!credential || !/^[\w.-]{1,128}$/.test(idempotency))
+      )
+        throw new AppError(
+          "VALIDATION_ERROR",
+          "Provide a valid idempotency key and conversation token",
+        );
       const result = await chat(
         providers,
         keyOf(req),
         userMessage,
-        req.get("X-Conversation-Token"),
+        credential,
         res.locals.timings,
         req.get(groundedHeader) === groundedFormat,
+        idempotency,
       );
       res
         .set("X-Conversation-Token", result.token)
@@ -45,6 +56,32 @@ export function chatRoutes(providers: Providers) {
           data: result.reply,
           ...(result.meta ? { meta: result.meta } : {}),
         });
+    },
+  );
+  router.post(
+    "/conversation/reset",
+    limit(3600000, 100, true),
+    async (req, res) => {
+      await closeConversation(
+        keyOf(req),
+        req.get("X-Conversation-Token"),
+        false,
+        providers.runtime,
+      );
+      res.sendStatus(204);
+    },
+  );
+  router.delete(
+    "/conversation",
+    limit(3600000, 100, true),
+    async (req, res) => {
+      await closeConversation(
+        keyOf(req),
+        req.get("X-Conversation-Token"),
+        true,
+        providers.runtime,
+      );
+      res.sendStatus(204);
     },
   );
   return router;

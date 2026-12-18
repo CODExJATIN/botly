@@ -1,13 +1,16 @@
+import { Conversations } from "./modules/memory/store.js";
 import { runtime } from "./infrastructure/runtime.js";
 import { createApp } from "./app.js";
 import { env } from "./config/env.js";
 import { connect, disconnect } from "./config/database.js";
 import * as providers from "./providers/index.js";
 import { logger } from "./middleware/operations.js";
-await connect().catch(() => {
-  logger.error("Database initialization failed");
-  process.exit(1);
-});
+await connect()
+  .then(() => Conversations.init())
+  .catch(() => {
+    logger.error("Database initialization failed");
+    process.exit(1);
+  });
 const services = runtime(env);
 const server = createApp({
   ...providers,
@@ -28,7 +31,7 @@ function shutdown() {
   }, 20000);
   deadline.unref();
   server.close(async () => {
-    services.close();
+    await services.close();
     await disconnect();
     clearTimeout(deadline);
   });

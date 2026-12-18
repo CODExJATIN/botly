@@ -14,6 +14,7 @@ export API_PORT=18417
 export CORS_ORIGIN=http://localhost:3000,http://127.0.0.1:3217,http://127.0.0.1:3218
 export INGESTION_V2_ENABLED=true
 export HYBRID_SEARCH_ENABLED=true
+export CONVERSATION_MEMORY_ENABLED=true
 export INGESTION_DASHBOARD_ENABLED=true
 dc up -d --no-build --wait --wait-timeout 30 || { dc logs api | grep -E "Invalid configuration fields|initialization failed|Could not bind" || true; exit 1; }
 cleanup(){

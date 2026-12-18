@@ -39,6 +39,7 @@ function PlaygroundPage({ Bots }) {
 
 
   const handleBotSelect = (botId) => {
+    setIsTyping(false);
     setSelectedBotId(botId);
     const bot = Bots.find(b => b._id === botId);
     if (bot) {
@@ -87,6 +88,7 @@ function PlaygroundPage({ Bots }) {
           {/* Chat section & Sidebar with independent scrolls */}
           <div className="lg:col-span-2 flex flex-col h-[calc(100vh-200px)]">
             <ChatSection
+              key={selectedBot.apikey}
               selectedBot={selectedBot}
               messages={messages}
               setMessages={setMessages}

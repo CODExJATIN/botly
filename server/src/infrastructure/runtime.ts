@@ -1,3 +1,5 @@
+import { memoryRegistry } from "../modules/memory/metrics.js";
+import { summaryQueue } from "../modules/memory/summaries.js";
 import { groundingRegistry } from "../modules/grounding/metrics.js";
 import { hybridMetricsRegistry } from "../modules/hybrid/metrics.js";
 import { ingestionMetrics } from "../modules/ingestion/metrics.js";
@@ -17,6 +19,7 @@ export function runtime(
     INGESTION_V2_ENABLED?: boolean;
     HYBRID_SEARCH_ENABLED?: boolean;
     GROUNDING_ENABLED?: boolean;
+    CONVERSATION_MEMORY_ENABLED?: boolean;
   },
 ) {
   const registry = new Registry();
@@ -88,6 +91,10 @@ export function runtime(
   const queue = config.REDIS_QUEUE_ENABLED
     ? redis(config.REDIS_QUEUE_URL!, "queue")
     : undefined;
+  const summaries =
+    config.CONVERSATION_MEMORY_ENABLED && config.REDIS_QUEUE_ENABLED
+      ? summaryQueue()
+      : undefined;
   async function probe(service: string) {
     const start = performance.now();
     const ok = await bounded(checks[service], 2000).catch(() => false);
@@ -108,6 +115,8 @@ export function runtime(
     config,
     metrics,
     cache: cached,
+    memoryCache: connection,
+    summaries,
     async ready() {
       return (
         isReady() &&
@@ -138,13 +147,17 @@ export function runtime(
                 : "") +
               (config.HYBRID_SEARCH_ENABLED
                 ? await hybridMetricsRegistry.metrics()
+                : "") +
+              (config.CONVERSATION_MEMORY_ENABLED
+                ? await memoryRegistry.metrics()
                 : ""),
           );
       });
     },
-    close() {
+    async close() {
       connection?.disconnect();
       queue?.disconnect();
+      await summaries?.close();
     },
   };
 }

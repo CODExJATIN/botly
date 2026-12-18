@@ -173,7 +173,21 @@ function operation(
                   ? { botKey: [] }
                   : { session: [] },
             ],
-      ...(chat ? { parameters: [token, groundingHeader] } : {}),
+      ...(chat
+        ? {
+            parameters: [
+              token,
+              groundingHeader,
+              {
+                name: "Idempotency-Key",
+                in: "header",
+                schema: { type: "string", pattern: "^[A-Za-z0-9_.-]{1,128}$" },
+                description:
+                  "Optional for existing durable conversations. Reuse only to retry the same request.",
+              },
+            ],
+          }
+        : {}),
       ...(body
         ? {
             requestBody: {
@@ -366,6 +380,38 @@ operation(
     },
   }),
 );
+for (const [path, method, summary] of [
+  [
+    "/bot-api/conversation/reset",
+    "post",
+    "Revoke a conversation and keep its transcript",
+  ],
+  [
+    "/bot-api/conversation",
+    "delete",
+    "Revoke and delete a conversation transcript",
+  ],
+]) {
+  paths[path] = {
+    [method]: {
+      summary,
+      security: [{ botKey: [] }],
+      parameters: [
+        {
+          ...token,
+          required: true,
+          description: "Visitor credential for this bot and conversation.",
+        },
+      ],
+      responses: {
+        204: { description: "Operation completed" },
+        403: error,
+        404: error,
+        429: error,
+      },
+    },
+  };
+}
 for (const route of ["live", "ready"])
   operation(
     "/health/" + route,

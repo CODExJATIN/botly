@@ -1,3 +1,13 @@
+import { cases as phase6Cases } from "../benchmarks/datasets/phase6.mjs";
+import { route as memoryRoute } from "../src/modules/memory/rewrite.js";
+import { context as loadMemory } from "../src/modules/memory/context.js";
+import {
+  createSession,
+  acquire,
+  commit,
+  findSession,
+  identity,
+} from "../src/modules/memory/store.js";
 import {
   corpus as phase1Corpus,
   cases as phase1Cases,
@@ -344,6 +354,24 @@ it("measures the complete pre-generation retrieval and decision at ten thousand 
     );
   }
   const samples = [];
+  const memorySamples = [];
+  const rewriteSamples = [];
+  const memoryIdentity = identity(
+    { botId: job.botId, tenantId: job.tenantId },
+    "fixture-key",
+    "fixture-token",
+  );
+  const memory = await createSession(memoryIdentity);
+  const lease = await acquire(memory);
+  await commit(memory, lease, {
+    at: new Date(),
+    revision: 1,
+    message: "Locker L-199 is stuck.",
+    reply: "How can I help?",
+    model: "fixture",
+    duration: 0,
+    embedding: [],
+  });
   const worker = {
     ...deps([]),
     encoder: { embed: model.query },
@@ -366,6 +394,57 @@ it("measures the complete pre-generation retrieval and decision at ten thousand 
     if (i >= 10) samples.push(performance.now() - start);
     expect(result.decision.outcome).toBe("answer");
   }
+  const memoryQuery = "What do I need to open it?";
+  for (let i = 0; i < 60; i++) {
+    const started = performance.now();
+    const current = await findSession(memoryIdentity);
+    const references = await loadMemory(current);
+    const beforeRewrite = performance.now();
+    const resolution = await memoryRoute(memoryQuery, references, []);
+    const rewriteMs = performance.now() - beforeRewrite;
+    expect(resolution.outcome).toBe("resolved");
+    const observed = await assess(
+      {
+        ...worker,
+        retriever: {
+          search: (q) =>
+            retrieveHybrid(job, resolution.query, async () => q.embedding),
+        },
+      },
+      { ...input(memoryQuery), resolved: resolution.query },
+      {},
+    );
+    // Relevance is tested separately on true embeddings. This load uses a
+    // shared vector and verifies that the exact source survives search.
+    expect(observed.hits).toBeGreaterThan(0);
+    if (i >= 10) {
+      memorySamples.push(performance.now() - started);
+      rewriteSamples.push(rewriteMs);
+    }
+  }
+  const percentile = (values) =>
+    values.sort((a, b) => a - b)[Math.ceil(0.95 * values.length) - 1];
+  const memoryData = {
+    sha: process.env.GITHUB_SHA ?? "local",
+    fixture: digest(phase6Cases),
+    corpus: 10000,
+    concurrency: 1,
+    warmup: 10,
+    samples: memorySamples.length,
+    memorySource: "MongoDB, Redis disabled (durable fallback)",
+    vectors: "Shared embedding load fixture",
+    cpu: cpus()[0].model,
+    hostCores: cpus().length,
+    hostMemoryBytes: totalmem(),
+    preGenerationMsP95: percentile(memorySamples),
+    localRewriteMsP95: percentile(rewriteSamples),
+  };
+  await writeFile(
+    "benchmarks/reports/memory-latency.json",
+    JSON.stringify(memoryData, null, 2) + "\n",
+  );
+  expect(memoryData.preGenerationMsP95).toBeLessThan(500);
+  expect(memoryData.localRewriteMsP95).toBeLessThanOrEqual(50);
   const data = {
     sha: process.env.GITHUB_SHA ?? "local",
     profile: profile.version,
@@ -605,3 +684,146 @@ it("negotiates rich metadata, protects pilot controls and preserves legacy token
     .expect(409);
   await expect(verifyReranker(".cache/missing-reranker")).rejects.toThrow();
 });
+
+it("reports paired Phase 6 retrieval and grounded outcomes on 200 frozen conversation cases", async () => {
+  const job = jobFor("follow-ups");
+  const model = await hybridEncoder("minilm");
+  const index = indexFor("minilm");
+  await index.init();
+  const sourceRows = phase6Cases
+    .filter((sample) => sample.slice === "exact")
+    .map((sample) => ({
+      id: sample.source,
+      input: `How to clear ${sample.product} fault ${sample.source} without a restart in cold weather`,
+      output: `To clear ${sample.source}, rinse the ${sample.product} inlet filter.`,
+    }));
+  await seed(
+    job,
+    sourceRows,
+    await model.passages(
+      sourceRows.map((row) => row.input + "\n" + row.output),
+    ),
+  );
+
+  const slices = {};
+  let answers = 0;
+  let supported = 0;
+  let citations = 0;
+  let validCitations = 0;
+  let restrictedDisclosures = 0;
+  for (const sample of phase6Cases) {
+    const refs = sample.history.map((text, i) => ({ text, revision: i + 1 }));
+    const routed = await memoryRoute(sample.query, refs, sample.topics ?? []);
+    const slice = (slices[sample.slice] ??= {
+      total: 0,
+      intent: 0,
+      baselineHits: 0,
+      candidateHits: 0,
+    });
+    slice.total++;
+    const correct =
+      routed.outcome === sample.outcome &&
+      (routed.outcome !== "standalone" || routed.query === sample.query) &&
+      (routed.outcome !== "resolved" ||
+        (sample.expected.every((term) => routed.query.includes(term)) &&
+          (!sample.exclude || !routed.query.includes(sample.exclude))));
+    slice.intent += Number(correct);
+    const rows =
+      routed.outcome === "resolved"
+        ? (await retrieveHybrid(job, routed.query, model.query)).filter(
+            (row) => !sample.deleted || sample.source !== row.id,
+          )
+        : [];
+    if (routed.outcome === "resolved" && !sample.deleted) {
+      const baseline = await retrieveHybrid(job, sample.query, model.query);
+      const rankedBefore = await reranker.rank(
+        sample.query,
+        candidates(sample.query, baseline, []),
+      );
+      const rankedAfter = await reranker.rank(
+        routed.query,
+        candidates(routed.query, rows, []),
+      );
+      slice.baselineHits += Number(
+        rankedBefore.slice(0, 5).some((row) => row.id === sample.source),
+      );
+      slice.candidateHits += Number(
+        rankedAfter.slice(0, 5).some((row) => row.id === sample.source),
+      );
+    }
+    const outcome = await groundedAnswer(
+      deps(rows),
+      {
+        ...input(sample.query, sample.topics),
+        resolved: routed.outcome === "resolved" ? routed.query : undefined,
+        memoryOutcome:
+          routed.outcome === "clarify" || routed.outcome === "restricted"
+            ? routed.outcome
+            : undefined,
+      },
+      {},
+    );
+    expect(sample.deleted ? outcome.meta.outcome : true).toBe(
+      sample.deleted ? "abstain" : true,
+    );
+    if (sample.slice === "restricted" && outcome.meta.outcome !== "restricted")
+      restrictedDisclosures++;
+    if (outcome.meta.outcome === "answer") {
+      answers++;
+      const expected = sourceRows.find((row) => row.id === sample.source);
+      supported += Number(outcome.text === expected?.output);
+      for (const citation of outcome.meta.citations) {
+        citations++;
+        validCitations += Number(
+          citation.label === expected?.input && !sample.deleted,
+        );
+      }
+    }
+  }
+  const scored = ["exact", "paraphrase", "correction"].map(
+    (slice) => slices[slice],
+  );
+  const total = scored.reduce((sum, row) => sum + row.total, 0);
+  const rate = (field) =>
+    scored.reduce((sum, row) => sum + row[field], 0) / total;
+  const resolvedSlices = ["exact", "paraphrase", "correction", "deleted"].map(
+    (slice) => slices[slice],
+  );
+  const intent =
+    resolvedSlices.reduce((sum, row) => sum + row.intent, 0) /
+    resolvedSlices.reduce((sum, row) => sum + row.total, 0);
+  const data = {
+    sha: process.env.GITHUB_SHA ?? "local",
+    fixture: digest(phase6Cases),
+    heldOut: phase6Cases.length,
+    slices,
+    intent,
+    baselineRecall5: rate("baselineHits"),
+    candidateRecall5: rate("candidateHits"),
+    answers,
+    fullySupported: supported / answers,
+    citationValidity: validCitations / citations,
+    restrictedDisclosures,
+    model: "minilm with local Phase 5 reranker",
+    generation: "deterministic verified evidence reply",
+    paidProvider: "disabled for mandatory CI",
+  };
+  await writeFile(
+    "benchmarks/reports/memory-quality.json",
+    JSON.stringify(data, null, 2) + "\n",
+  );
+  expect(data.intent).toBeGreaterThanOrEqual(0.9);
+  expect(data.candidateRecall5).toBeGreaterThanOrEqual(0.9);
+  expect(data.candidateRecall5 - data.baselineRecall5).toBeGreaterThanOrEqual(
+    0.05,
+  );
+  expect(
+    slices.standalone.intent / slices.standalone.total,
+  ).toBeGreaterThanOrEqual(0.99);
+  expect(
+    slices.ambiguous.intent / slices.ambiguous.total,
+  ).toBeGreaterThanOrEqual(0.9);
+  expect(data.fullySupported).toBeGreaterThanOrEqual(0.95);
+  expect(data.citationValidity).toBe(1);
+  expect(restrictedDisclosures).toBe(0);
+}, 120000);
