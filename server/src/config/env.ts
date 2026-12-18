@@ -51,19 +51,21 @@ const schema = z
     if (
       v.CONVERSATION_IDLE_HOURS > v.CONVERSATION_LIFETIME_DAYS * 24 ||
       v.CONVERSATION_LIFETIME_DAYS > v.CONVERSATION_RETENTION_DAYS
-    ) ctx.addIssue({
-      code: "custom",
-      path: ["CONVERSATION_LIFETIME_DAYS"],
-      message: "idle expiry must fit within lifetime and retention",
-    });
+    )
+      ctx.addIssue({
+        code: "custom",
+        path: ["CONVERSATION_LIFETIME_DAYS"],
+        message: "idle expiry must fit within lifetime and retention",
+      });
     if (
       v.CONVERSATION_MEMORY_ENABLED &&
       (!v.OPERATOR_TOKEN || !v.GROUNDING_ENABLED)
-    ) ctx.addIssue({
-      code: "custom",
-      path: ["CONVERSATION_MEMORY_ENABLED"],
-      message: "requires grounding and operator authentication",
-    });
+    )
+      ctx.addIssue({
+        code: "custom",
+        path: ["CONVERSATION_MEMORY_ENABLED"],
+        message: "requires grounding and operator authentication",
+      });
     if (v.GROUNDING_ENABLED && !v.OPERATOR_TOKEN)
       ctx.addIssue({
         code: "custom",

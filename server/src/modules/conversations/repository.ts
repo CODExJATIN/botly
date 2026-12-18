@@ -8,7 +8,7 @@ type Turn = {
   elapsed: number;
 };
 export function recent(filter: Conversation) {
-  return Dashboard.findOne(filter)
+  return Dashboard.findOne({ ...filter, conversationMigrated: { $ne: true } })
     .select({ chathistory: { $slice: -6 } })
     .lean<{ chathistory: { sender: string; content: string }[] }>();
 }
