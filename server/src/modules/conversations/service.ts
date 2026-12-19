@@ -1,3 +1,5 @@
+import { deliveryGateway, type DeliveryProvider } from "../delivery/gateway.js";
+import { selectVendor } from "../delivery/settings.js";
 import { cachedGrounding } from "../delivery/grounded-cache.js";
 import type { Delivery } from "../delivery/contracts.js";
 import {
@@ -41,6 +43,7 @@ export type Providers = {
   runtime?: Runtime;
   reranker?: Reranker;
   rewriteProvider?: RewriteProvider;
+  deliveryProvider?: DeliveryProvider;
   cache?: ReturnType<typeof cache>;
   encoder: EmbeddingProvider;
   generator: (name: string) => LLMProvider;
@@ -372,6 +375,25 @@ async function respond(
         deps,
         onCommit,
       );
+      const primary = selectVendor(env.LLM_PROVIDER, model);
+      const secondary =
+        env.DELIVERY_FALLBACK_ENABLED &&
+        bot.deliveryFallback === bot.deliverySecondary
+          ? bot.deliveryFallback
+          : undefined;
+      if (primary && (delivery || cached || secondary)) {
+        const factory =
+          providers.deliveryProvider ??
+          ((vendor) =>
+            vendor === primary ? providers.generator(model) : undefined);
+        const gateway = deliveryGateway(
+          factory,
+          primary,
+          secondary,
+          cached?.degrade,
+        );
+        deps.generator = () => gateway;
+      }
       const result =
         (await cached?.answer()) ??
         (await groundedAnswer(deps, input, timings));

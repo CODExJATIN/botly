@@ -1,3 +1,5 @@
+import { limits, selectVendor } from "../modules/delivery/settings.js";
+import type { DeliveryProvider } from "../modules/delivery/gateway.js";
 import type { RewriteProvider } from "../modules/memory/rewrite.js";
 import { env } from "../config/env.js";
 import { provider } from "./generation.js";
@@ -13,11 +15,8 @@ const config = {
   ],
 } as const;
 export function generator(model: string) {
-  const name =
-    env.LLM_PROVIDER === "bot" ? model.toLowerCase() : env.LLM_PROVIDER;
-  const vendor = name === "deepseek" ? "openrouter" : name;
-  if (vendor !== "mistral" && vendor !== "openrouter" && vendor !== "gemini")
-    throw new AppError("PROVIDER_UNAVAILABLE");
+  const vendor = selectVendor(env.LLM_PROVIDER, model);
+  if (!vendor) throw new AppError("PROVIDER_UNAVAILABLE");
   const [key, id] = config[vendor];
   return provider(vendor, {
     key: key ?? "",
@@ -47,3 +46,15 @@ export const rewriteProvider: RewriteProvider | undefined =
         });
       }
     : undefined;
+
+export const deliveryProvider: DeliveryProvider = (vendor) => {
+  const [key, model] = config[vendor];
+  if (!key) return;
+  return provider(vendor, {
+    key,
+    model,
+    timeout: limits.providerAttemptMs,
+    attempts: 1,
+    strict: true,
+  });
+};

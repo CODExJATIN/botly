@@ -1,3 +1,4 @@
+import { ProviderFailure } from "../delivery/failure.js";
 import type { Delivery } from "../delivery/contracts.js";
 import { AppError } from "../../shared/errors.js";
 import type {
@@ -144,6 +145,16 @@ export async function groundedAnswer(
       });
     } catch (error) {
       input.delivery?.signal.throwIfAborted();
+      if (error instanceof ProviderFailure && error.kind === "refused") {
+        await deps.fresh();
+        return {
+          ...reply("abstain"),
+          embedding,
+          hits,
+          model: "grounding-policy",
+          invalid,
+        };
+      }
       if (
         !(error instanceof AppError) ||
         !["PROVIDER_UNAVAILABLE", "LLM_TIMEOUT"].includes(error.code)

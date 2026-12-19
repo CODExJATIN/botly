@@ -24,6 +24,6 @@ export const providerUsage = new Counter({
 export const providerCircuit = new Gauge({
   name: "botly_delivery_provider_circuit_open",
   help: "Whether the configured provider circuit is open",
-  labelNames: ["vendor"] as const,
+  labelNames: ["vendor", "role"] as const,
   registers,
 });

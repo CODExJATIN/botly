@@ -22,3 +22,9 @@ export const limits = {
   providerAttemptMs: 4000,
   attempts: 2,
 } as const;
+
+export function selectVendor(override: string, model: string) {
+  const name = override === "bot" ? model.toLowerCase() : override;
+  const parsed = vendor.safeParse(name === "deepseek" ? "openrouter" : name);
+  return parsed.success ? parsed.data : undefined;
+}

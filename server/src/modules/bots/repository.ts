@@ -1,3 +1,4 @@
+import { vendors, type Vendor } from "../delivery/settings.js";
 import type { BotSearchState } from "../hybrid/contracts.js";
 import { AppError } from "../../shared/errors.js";
 import mongoose from "mongoose";
@@ -5,6 +6,9 @@ import mongoose from "mongoose";
 const botSchema = new mongoose.Schema(
   {
     deliveryStream: Boolean,
+    deliverySecondary: { type: String, enum: vendors },
+    deliveryAudit: { type: String, select: false },
+    deliveryFallback: { type: String, enum: vendors },
     deliveryCache: Boolean,
     deliveryFaqs: { type: [String], default: undefined },
     memoryMode: { type: String, enum: ["off", "shadow", "pilot"] },
@@ -103,6 +107,8 @@ export const Bot = mongoose.model("Bot", botSchema);
 
 export type ChatBot = BotSearchState & {
   deliveryStream?: boolean;
+  deliverySecondary?: Vendor;
+  deliveryFallback?: Vendor;
   deliveryCache?: boolean;
   deliveryFaqs?: string[];
   memoryMode?: "off" | "shadow" | "pilot";
