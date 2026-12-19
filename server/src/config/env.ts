@@ -1,3 +1,4 @@
+import { deliverySettings } from "../modules/delivery/settings.js";
 import { memorySettings } from "../modules/memory/settings.js";
 import { groundingSettings } from "../modules/grounding/settings.js";
 import { hybridSettings } from "../modules/hybrid/settings.js";
@@ -17,6 +18,7 @@ const schema = z
     ...hybridSettings,
     ...groundingSettings,
     ...memorySettings,
+    ...deliverySettings,
     NODE_ENV: z
       .enum(["production", "development", "test"])
       .default("development"),
@@ -48,6 +50,18 @@ const schema = z
   })
   .superRefine((v, ctx) => {
     validate(v, ctx);
+    for (const field of [
+      "DELIVERY_STREAM_ENABLED",
+      "DELIVERY_CACHE_ENABLED",
+      "DELIVERY_FALLBACK_ENABLED",
+    ] as const) {
+      if (v[field] && (!v.OPERATOR_TOKEN || !v.GROUNDING_ENABLED))
+        ctx.addIssue({
+          code: "custom",
+          path: [field],
+          message: "requires grounding and operator authentication",
+        });
+    }
     if (
       v.CONVERSATION_IDLE_HOURS > v.CONVERSATION_LIFETIME_DAYS * 24 ||
       v.CONVERSATION_LIFETIME_DAYS > v.CONVERSATION_RETENTION_DAYS
