@@ -1,3 +1,4 @@
+import { cachedGrounding } from "../delivery/grounded-cache.js";
 import type { Delivery } from "../delivery/contracts.js";
 import {
   groundedAnswer,
@@ -81,6 +82,13 @@ export async function chat(
     !!delivery,
   );
   timings.conversation = performance.now() - started;
+  let cacheWrite: (() => Promise<void>) | undefined;
+  const onCommit = (write: () => Promise<void>) => {
+    cacheWrite = write;
+  };
+  const storeAnswer = () => {
+    void cacheWrite?.().catch(() => {});
+  };
   if (!session) {
     if (idempotency)
       throw new AppError(
@@ -99,12 +107,14 @@ export async function chat(
       history,
       timings,
       rich,
+      onCommit,
     );
     await record(filter, {
       message,
       ...answer,
       elapsed: performance.now() - start,
     });
+    storeAnswer();
     return {
       token,
       reply: answer.reply,
@@ -168,6 +178,7 @@ export async function chat(
         history,
         timings,
         rich,
+        onCommit,
         resolution,
         delivery,
       );
@@ -186,6 +197,7 @@ export async function chat(
     delivery.accepted();
     delivery.progress("delivery");
   }
+  if (committed && !delivery?.signal.aborted) storeAnswer();
   if (committed && mode === "pilot")
     void providers.runtime?.summaries?.schedule({
       id: session._id,
@@ -270,6 +282,7 @@ async function respond(
   history: string[],
   timings: Record<string, number>,
   rich: boolean,
+  onCommit: (write: () => Promise<void>) => void,
   resolution?: Awaited<ReturnType<typeof route>>,
   delivery?: Delivery,
 ) {
@@ -350,7 +363,18 @@ async function respond(
   }
   if (bot.groundingMode === "pilot" && deps) {
     try {
-      const result = await groundedAnswer(deps, input, timings);
+      const cached = cachedGrounding(
+        providers.runtime?.deliveryCache,
+        bot,
+        model,
+        sources,
+        input,
+        deps,
+        onCommit,
+      );
+      const result =
+        (await cached?.answer()) ??
+        (await groundedAnswer(deps, input, timings));
       groundingOutcomes.inc({ mode: "pilot", outcome: result.meta.outcome });
       invalidCitations.inc(result.invalid);
       if (!rich && result.hits === 0 && result.meta.outcome === "abstain")

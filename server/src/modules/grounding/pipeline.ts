@@ -23,6 +23,12 @@ export type GroundingDeps = {
   generator: () => LLMProvider;
   decorate: (evidence: Evidence[]) => Promise<Evidence[]>;
   fresh: () => Promise<void>;
+  degraded?: () => void;
+  verified?: (
+    completion: string,
+    rows: Evidence[],
+    embedding: number[],
+  ) => void;
 };
 export type GroundingInput = Scope & {
   message: string;
@@ -73,6 +79,7 @@ export async function assess(
         embedding,
         limit: 15,
         grounding: true,
+        degraded: deps.degraded,
         signal,
       });
       signal?.throwIfAborted();
@@ -153,6 +160,8 @@ export async function groundedAnswer(
       (times.citation_validation ?? 0) + performance.now() - validating;
     if (validated) {
       await deps.fresh();
+      if (invalid === 0)
+        deps.verified?.(generated.text, decision.evidence, embedding);
       return { ...validated, embedding, hits, model: generated.model, invalid };
     }
     invalid++;

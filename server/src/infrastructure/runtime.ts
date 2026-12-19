@@ -1,3 +1,5 @@
+import { deliveryCache } from "../modules/delivery/cache.js";
+import { deliveryRegistry } from "../modules/delivery/metrics.js";
 import { memoryRegistry } from "../modules/memory/metrics.js";
 import { summaryQueue } from "../modules/memory/summaries.js";
 import { groundingRegistry } from "../modules/grounding/metrics.js";
@@ -20,6 +22,9 @@ export function runtime(
     HYBRID_SEARCH_ENABLED?: boolean;
     GROUNDING_ENABLED?: boolean;
     CONVERSATION_MEMORY_ENABLED?: boolean;
+    DELIVERY_CACHE_ENABLED?: boolean;
+    DELIVERY_STREAM_ENABLED?: boolean;
+    DELIVERY_FALLBACK_ENABLED?: boolean;
   },
 ) {
   const registry = new Registry();
@@ -116,6 +121,10 @@ export function runtime(
     metrics,
     cache: cached,
     memoryCache: connection,
+    deliveryCache:
+      connection && config.DELIVERY_CACHE_ENABLED
+        ? deliveryCache(connection)
+        : undefined,
     summaries,
     async ready() {
       return (
@@ -150,6 +159,11 @@ export function runtime(
                 : "") +
               (config.CONVERSATION_MEMORY_ENABLED
                 ? await memoryRegistry.metrics()
+                : "") +
+              (config.DELIVERY_CACHE_ENABLED ||
+              config.DELIVERY_STREAM_ENABLED ||
+              config.DELIVERY_FALLBACK_ENABLED
+                ? await deliveryRegistry.metrics()
                 : ""),
           );
       });

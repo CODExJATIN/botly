@@ -90,6 +90,7 @@ export function retrieval(
           e.code !== "DEPENDENCY_UNAVAILABLE"
         )
           throw e;
+        q.degraded?.();
         r.metrics.fallback.inc();
         return legacy.search(q);
       }

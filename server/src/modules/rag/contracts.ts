@@ -13,6 +13,7 @@ export type RetrievalQuery = Scope & {
   embedding: number[];
   limit: number;
   grounding?: boolean;
+  degraded?: () => void;
   signal?: AbortSignal;
 };
 export interface RetrievalProvider {
