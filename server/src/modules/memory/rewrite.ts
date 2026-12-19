@@ -84,7 +84,9 @@ export async function route(
   history: Reference[],
   topics: string[],
   provider?: RewriteProvider,
+  cancellation?: AbortSignal,
 ): Promise<Route | { outcome: "restricted" }> {
+  cancellation?.throwIfAborted();
   if (restricted(message, topics)) return { outcome: "restricted" };
   const stop = memoryLatency.startTimer({ operation: "local_rewrite" });
   let result = localRewrite(message, history);
@@ -115,7 +117,10 @@ export async function route(
       const stopProvider = memoryLatency.startTimer({
         operation: "provider_rewrite",
       });
-      const signal = AbortSignal.timeout(200);
+      const budget = AbortSignal.timeout(200);
+      const signal = cancellation
+        ? AbortSignal.any([budget, cancellation])
+        : budget;
       const timeout = new Promise<never>((_, reject) =>
         signal.addEventListener("abort", () => reject(signal.reason), {
           once: true,
@@ -140,6 +145,7 @@ export async function route(
           result = { outcome: "resolved", query, source: latest.revision };
         else memoryEvents.inc({ operation: "provider", result: "invalid" });
       } catch {
+        cancellation?.throwIfAborted();
         memoryEvents.inc({ operation: "provider", result: "failed" });
       } finally {
         stopProvider();

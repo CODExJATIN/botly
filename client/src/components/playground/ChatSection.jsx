@@ -96,7 +96,7 @@ const ChatSection = ({
   const handleSendMessage = async (e) => {
     e.preventDefault();
     const active = conversation.current;
-    if (!inputMessage.trim() || isTyping || active.resetting) return;
+    if (!inputMessage.trim() || isTyping || active.controller || active.resetting) return;
 
     const userMessage = {
       id: Date.now().toString(),

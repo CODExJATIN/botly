@@ -159,6 +159,7 @@ export async function chat(
           rows,
           bot.restrictedtopics ?? [],
           bot.memoryProvider ? providers.rewriteProvider : undefined,
+          delivery?.signal,
         );
         memoryEvents.inc({ operation: "pilot", result: resolution.outcome });
       } else {

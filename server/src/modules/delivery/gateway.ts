@@ -126,6 +126,7 @@ export function deliveryGateway(
         return await run(selected, input);
       } catch (error) {
         if (
+          attempts >= limits.attempts ||
           !secondary ||
           secondary === selected ||
           selected !== primary ||

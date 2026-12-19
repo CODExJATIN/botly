@@ -395,7 +395,13 @@ it("measures the complete pre-generation retrieval and decision at ten thousand 
     expect(result.decision.outcome).toBe("answer");
   }
   const memoryQuery = "What do I need to open it?";
-  for (let i = 0; i < 60; i++) {
+  const deliverySamples = [];
+  const delivery = {
+    signal: new AbortController().signal,
+    accepted() {},
+    progress() {},
+  };
+  for (let i = 0; i < 110; i++) {
     const started = performance.now();
     const current = await findSession(memoryIdentity);
     const references = await loadMemory(current);
@@ -411,13 +417,18 @@ it("measures the complete pre-generation retrieval and decision at ten thousand 
             retrieveHybrid(job, resolution.query, async () => q.embedding),
         },
       },
-      { ...input(memoryQuery), resolved: resolution.query },
+      {
+        ...input(memoryQuery),
+        resolved: resolution.query,
+        ...(i >= 60 ? { delivery } : {}),
+      },
       {},
     );
     // Relevance is tested separately on true embeddings. This load uses a
     // shared vector and verifies that the exact source survives search.
     expect(observed.hits).toBeGreaterThan(0);
-    if (i >= 10) {
+    if (i >= 60) deliverySamples.push(performance.now() - started);
+    else if (i >= 10) {
       memorySamples.push(performance.now() - started);
       rewriteSamples.push(rewriteMs);
     }
@@ -445,6 +456,25 @@ it("measures the complete pre-generation retrieval and decision at ten thousand 
   );
   expect(memoryData.preGenerationMsP95).toBeLessThan(500);
   expect(memoryData.localRewriteMsP95).toBeLessThanOrEqual(50);
+  const deliveryData = {
+    sha: process.env.GITHUB_SHA ?? "local",
+    corpus: 10000,
+    samples: deliverySamples.length,
+    warmup: 60,
+    memorySource: memoryData.memorySource,
+    query: "uncached follow-up",
+    preGenerationMsP95: percentile(deliverySamples),
+    baselineMsP95: memoryData.preGenerationMsP95,
+    cpu: memoryData.cpu,
+    hostCores: memoryData.hostCores,
+    hostMemoryBytes: memoryData.hostMemoryBytes,
+  };
+  await writeFile(
+    "benchmarks/reports/delivery-10k.json",
+    JSON.stringify(deliveryData, null, 2) + "\n",
+  );
+  expect(deliveryData.preGenerationMsP95).toBeLessThan(500);
+
   const data = {
     sha: process.env.GITHUB_SHA ?? "local",
     profile: profile.version,

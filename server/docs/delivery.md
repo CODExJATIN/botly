@@ -1,0 +1,11 @@
+# Streaming, caching and provider fallback
+
+All Phase 7 features default off. With the grounding pilot and operator authentication enabled, set `DELIVERY_STREAM_ENABLED`, `DELIVERY_CACHE_ENABLED` and `DELIVERY_FALLBACK_ENABLED` independently. The Compose grounding overlay accepts the same settings. Redis cache is optional. Its outage returns the request to the normal verified answer path.
+
+Use the authenticated `/operator/delivery/{tenantId}/{botId}` control. A partial update can change `stream`, `cache`, the exact standalone `faqs` allowlist or the active `secondary`. Approve FAQ queries intended for shared public answers. Keep private or personalized queries out of that list. `{"stream":false,"cache":false,"secondary":null}` rolls back the delivery pilot while preserving JSON chat and sessions.
+
+An authenticated bot owner approves a provider through `POST /frontend-api/bots/{botId}/delivery-provider` with `{"secondary":"mistral"}`, for example. The operator then sets `{"secondary":"mistral","audit":"release/phase7-provider-audit"}` after auditing the serving configuration. Changing or revoking owner approval disables the active secondary. Set `secondary` to `null` to revoke approval. Operator activation also requires a configured credential and a provider distinct from the primary.
+
+Use `GET /bot-api/delivery` with the bot key to discover the `botly-sse-v1` protocol. If available, send `POST /bot-api/botResponse/stream` with the same JSON question and visitor token as normal chat. An existing durable visitor token can accompany an `Idempotency-Key`. Only retry a submitted turn deliberately. The accepted event starts the stream, progress events identify stages, and heartbeat comments keep the connection visible to intermediaries. The server commits the verified turn before answer deltas. Final carries the exact reply, grounded metadata and visitor token. If an older or disabled server does not offer streaming, use `POST /bot-api/botResponse`.
+
+Use GitHub Actions delivery evidence for fixture-based compatibility, cache and fault checks. Run a separate audit before enabling a live secondary. Collect provider token counters by vendor and direction and multiply by the audited per-model rates. Report the provider and cache slices separately.
