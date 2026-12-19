@@ -13,6 +13,8 @@ export type RetrievalQuery = Scope & {
   embedding: number[];
   limit: number;
   grounding?: boolean;
+  degraded?: () => void;
+  signal?: AbortSignal;
 };
 export interface RetrievalProvider {
   search(query: RetrievalQuery): Promise<RetrievedChunk[]>;
@@ -28,6 +30,7 @@ export type GenerationRequest = {
   message: string;
   resolved?: string;
   grounding?: { repair: boolean };
+  signal?: AbortSignal;
 };
 export type GenerationResponse = {
   text: string;

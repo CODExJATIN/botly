@@ -61,6 +61,18 @@ jobs:
       - name: Install Chromium for workspace smoke tests
         working-directory: client
         run: npx playwright install --with-deps chromium
+      - name: Verify Phase 7 streaming through the Next.js proxy and widget
+        run: |
+          export OPERATOR_TOKEN="$(openssl rand -hex 32)"
+          node scripts/preview-delivery.mjs &
+          api=$!
+          (cd ../client && exec node_modules/.bin/next start -H 127.0.0.1 -p 3217) &
+          web=$!
+          trap 'kill "$api" "$web" || true' EXIT
+          curl --retry 20 --retry-delay 1 --retry-all-errors -fsS http://127.0.0.1:18417/health/ready
+          curl --retry 10 --retry-delay 1 --retry-all-errors -fsS http://127.0.0.1:3217/frontend-api/auth/config
+          node ../client/scripts/smoke-delivery.mjs > benchmarks/reports/delivery-ui.json
+          jq -e '.playground and .widget and .stop and .rollback' benchmarks/reports/delivery-ui.json
       - name: Verify Compose, outages, isolated recovery and retrieval performance
         env:
           SCALE: ${{ github.event_name == 'workflow_dispatch' && '100000' || '10000' }}
@@ -84,6 +96,12 @@ jobs:
           jq -e ' .conversationMemory == true ' benchmarks/reports/grounding-ui.json
           test -s benchmarks/reports/memory-quality.json
           test -s benchmarks/reports/memory-latency.json
+          test -s benchmarks/reports/delivery-transport.json
+          test -s benchmarks/reports/delivery-cache.json
+          test -s benchmarks/reports/delivery-paired.json
+          test -s benchmarks/reports/delivery-10k.json
+          test -s benchmarks/reports/delivery-fallback.json
+          test -s benchmarks/reports/delivery-ui.json
       - uses: actions/upload-artifact@v4
         if: always()
         with:

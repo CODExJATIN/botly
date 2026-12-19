@@ -47,12 +47,13 @@ export async function openSession(
   token: string,
   exists: boolean,
   legacyHash: string,
+  durable = false,
 ) {
   const mode = modeFor(bot);
   const scoped = identity(scopeOf(bot), key, token);
   let session = exists ? await findSession(scoped) : null;
   const now = new Date();
-  if (!session && mode !== "off")
+  if (!session && (durable || mode !== "off"))
     session = exists
       ? await migrate(scoped, key, legacyHash, now)
       : await createSession(scoped, now);
@@ -75,6 +76,7 @@ export async function withTurn<
   evidenceVersion: string,
   idempotency: string | undefined,
   work: () => Promise<T>,
+  signal?: AbortSignal,
 ) {
   const request = idempotency
     ? { key: hash(idempotency), digest: hash([message, rich]), evidenceVersion }
@@ -104,7 +106,9 @@ export async function withTurn<
   const lease = await acquire(session);
   try {
     const result = await work();
+    signal?.throwIfAborted();
     await checkKey();
+    signal?.throwIfAborted();
     const turn = {
       ...result,
       revision: session.revision + 1,

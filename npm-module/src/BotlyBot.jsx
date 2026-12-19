@@ -1,3 +1,4 @@
+import { sendChat } from "../../client/src/lib/chat-delivery.mjs";
 import GroundedReply from "./GroundedReply.jsx";
 import React, { useState, useEffect, useRef } from "react";
 import { FiSend, FiMessageCircle, FiX, FiZap, FiRotateCcw } from "react-icons/fi";
@@ -23,8 +24,15 @@ function BotlySession({
   ]);
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
+  const [streaming, setStreaming] = useState(false);
+  const [progress, setProgress] = useState("");
+  const [preview, setPreview] = useState("");
   const chatRef = useRef(null);
   const conversation = useRef({});
+  useEffect(() => () => {
+    conversation.current.controller?.abort();
+    conversation.current = {};
+  }, []);
   const endpoint = `${import.meta.env.VITE_API_URL}/bot-api`;
 
   const reset = async () => {
@@ -50,46 +58,65 @@ function BotlySession({
 
   const handleSend = async () => {
     const active = conversation.current;
-    if (!input.trim() || loading || active.resetting) return;
+    if (!input.trim() || loading || active.controller || active.resetting) return;
     const userMessage = { sender: "user", text: input };
     setMessages((prev) => [...prev, userMessage]);
     setInput("");
+    const controller = new AbortController();
+    active.controller = controller;
+    const idempotency = active.token && (active.retry?.message === userMessage.text
+      ? active.retry.key : globalThis.crypto?.randomUUID?.());
     setLoading(true);
 
     try {
-      const response = await axios.post(
-        endpoint + "/botResponse",
-        { userMessage: input },
-        {
-          headers: {
-            apikey,
-            "X-Botly-Response-Format": "grounded-v1",
-            "X-Conversation-Token": active.token,
+      const response = await sendChat({
+        endpoint, apikey, token: active.token, message: userMessage.text, idempotency,
+        signal: controller.signal,
+        updates: {
+          accepted: () => {
+            active.retry = idempotency ? { message: userMessage.text, key: idempotency } : undefined;
+            if (conversation.current === active) setStreaming(true);
           },
+          progress: (text) => { if (conversation.current === active) setProgress(text); },
+          delta: (text) => { if (conversation.current === active) setPreview(text); },
         },
-      );
-      active.token = response.headers["x-conversation-token"];
+      });
+      if (conversation.current !== active) return;
+      active.token = response.token;
+      active.retry = undefined;
       setMessages((prev) => [
         ...prev,
         {
-          meta: response.data.meta,
+          meta: response.meta,
           sender: "bot",
-          text: response.data.data || "Sorry, I didn’t understand that.",
+          text: response.reply || "Sorry, I didn’t understand that.",
         },
       ]);
     } catch (error) {
-      if (active.token && error.response?.data?.code === "CONVERSATION_RESTART") {
+      if (conversation.current !== active) return;
+      if (active.token && error.code === "CONVERSATION_RESTART") {
         conversation.current = {};
         setMessages([{ sender: "bot", text: "A new conversation has started. Send your message again." }]);
         setInput(userMessage.text);
+        setLoading(false);
+        setStreaming(false);
+        setProgress("");
+        setPreview("");
         return;
       }
+      if (active.retry || controller.signal.aborted) setInput(userMessage.text);
       setMessages((prev) => [
         ...prev,
-        { sender: "bot", text: "Error contacting bot server." },
+        { sender: "bot", text: controller.signal.aborted ? "Response stopped." : "Couldn’t complete the response. Try again." },
       ]);
     } finally {
-      setLoading(false);
+      if (conversation.current === active) {
+        active.controller = undefined;
+        setLoading(false);
+        setStreaming(false);
+        setProgress("");
+        setPreview("");
+      }
     }
   };
 
@@ -98,7 +125,7 @@ function BotlySession({
       top: chatRef.current.scrollHeight,
       behavior: "smooth",
     });
-  }, [messages, loading]);
+  }, [messages, loading, preview]);
 
   return (
     <>
@@ -171,7 +198,7 @@ function BotlySession({
               <div className="flex justify-start">
                 <div className="px-4 py-2 rounded-xl text-sm bg-gray-100 text-gray-800 border shadow-sm flex items-center gap-2">
                   <FiZap className="animate-spin" size={14} />
-                  Bot is typing...
+                  <span role="status" className="whitespace-pre-line">{preview || progress || "Bot is typing…"}</span>
                 </div>
               </div>
             )}
@@ -189,6 +216,9 @@ function BotlySession({
                 className="flex-1 px-4 py-2 rounded-full border text-sm outline-none focus:ring-2"
                 style={{ "--primary-color": primaryColor }}
               />
+              {streaming ? (
+                <button onClick={() => conversation.current.controller?.abort()} className="rounded-full px-3 py-2 bg-gray-100 text-sm text-gray-800">Stop</button>
+              ) : (
               <button
                 onClick={handleSend}
                 aria-label="Send message"
@@ -197,6 +227,7 @@ function BotlySession({
               >
                 <FiSend size={18} />
               </button>
+              )}
             </div>
             <div className="text-center text-xs text-gray-400 pb-2">
               Powered by{" "}

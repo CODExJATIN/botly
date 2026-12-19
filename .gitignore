@@ -36,3 +36,6 @@ dump.rdb
 Thumbs.db
 # Candidate-specific Phase 6 benchmark output
 server/benchmarks/reports/memory-*.json
+
+# Candidate-specific Phase 7 delivery evidence
+server/benchmarks/reports/delivery-*.json

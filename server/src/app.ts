@@ -1,3 +1,7 @@
+import {
+  deliveryApprovalRoutes,
+  deliveryRoutes,
+} from "./modules/delivery/operator.js";
 import { memoryRoutes } from "./modules/memory/operator.js";
 import { groundingRoutes } from "./modules/grounding/operator.js";
 import { hybridRoutes } from "./modules/hybrid/operator.js";
@@ -26,6 +30,11 @@ export function createApp(
   app.use("/docs", swagger.serve, swagger.setup(openapi));
   app.get("/health/live", (_req, res) => res.json({ ok: true }));
   providers.runtime?.routes(app);
+  app.use(
+    "/operator/delivery",
+    express.json({ limit: "128kb" }),
+    deliveryRoutes(),
+  );
   app.use("/operator/memory", express.json({ limit: "4kb" }), memoryRoutes());
   app.use("/operator/hybrid", express.json({ limit: "4kb" }), hybridRoutes());
   app.use(
@@ -63,6 +72,7 @@ export function createApp(
     "/frontend-api",
     requireSession,
     botRoutes(providers.encoder),
+    deliveryApprovalRoutes(),
     ingestionRoutes(),
     dashboardRoutes(owner),
   );

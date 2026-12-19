@@ -1,3 +1,7 @@
+import {
+  ProviderFailure,
+  responseFailure,
+} from "../modules/delivery/failure.js";
 import type { LLMProvider, GenerationRequest } from "../modules/rag/index.js";
 import { AppError } from "../shared/errors.js";
 import { z } from "zod";
@@ -8,6 +12,7 @@ type Options = {
   timeout: number;
   attempts: number;
   signal?: AbortSignal;
+  strict?: boolean;
 };
 export type Vendor = "gemini" | "openrouter" | "mistral";
 const endpoints = {
@@ -24,7 +29,10 @@ const completion = z.object({
     .min(1),
   model: z.string().optional(),
   usage: z
-    .object({ prompt_tokens: z.number(), completion_tokens: z.number() })
+    .object({
+      prompt_tokens: z.number().nonnegative(),
+      completion_tokens: z.number().nonnegative(),
+    })
     .optional(),
 });
 function messages(request: GenerationRequest) {
@@ -60,9 +68,14 @@ export function provider(
 ): LLMProvider {
   return {
     async generate(input) {
-      if (!options.key || !Object.hasOwn(endpoints, vendor))
+      if (!options.key || !Object.hasOwn(endpoints, vendor)) {
+        if (options.strict) throw new ProviderFailure("credentials");
         throw new AppError("PROVIDER_UNAVAILABLE");
-      const signal = options.signal ?? AbortSignal.timeout(options.timeout);
+      }
+      const timeout = options.signal ?? AbortSignal.timeout(options.timeout);
+      const signal = input.signal
+        ? AbortSignal.any([timeout, input.signal])
+        : timeout;
       const body = JSON.stringify({
         model: options.model,
         messages: messages(input),
@@ -79,12 +92,24 @@ export function provider(
             },
             body,
           });
+          if (options.strict && !res.ok) {
+            await res.body?.cancel().catch(() => {});
+            throw new ProviderFailure(responseFailure(res.status));
+          }
           if ([429, 502, 503, 504].includes(res.status)) {
             await res.body?.cancel();
             continue;
           }
           if (!res.ok) break;
-          const parsed = completion.parse(await res.json());
+          const payload = await res.json();
+          const choice = payload?.choices?.[0];
+          if (
+            options.strict &&
+            (choice?.message?.refusal ||
+              choice?.finish_reason === "content_filter")
+          )
+            throw new ProviderFailure("refused");
+          const parsed = completion.parse(payload);
           return {
             text: parsed.choices[0].message.content,
             model: parsed.model ?? options.model,
@@ -96,6 +121,17 @@ export function provider(
               : undefined,
           };
         } catch (error) {
+          input.signal?.throwIfAborted();
+          if (options.strict) {
+            if (error instanceof ProviderFailure) throw error;
+            throw new ProviderFailure(
+              signal.aborted
+                ? "timeout"
+                : error instanceof TypeError
+                  ? "transient"
+                  : "malformed",
+            );
+          }
           if (signal.aborted) throw new AppError("LLM_TIMEOUT");
           if (!(error instanceof TypeError)) break;
         }

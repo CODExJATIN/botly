@@ -57,6 +57,7 @@ export async function retrieveHybrid(
   branches: Branches = indexFor(job.model),
   method: "hybrid" | "dense" = "hybrid",
   includeSource = false,
+  degraded?: () => void,
 ) {
   const dense = timed("dense", async () =>
     branches.dense(job, await embed(text)),
@@ -74,8 +75,10 @@ export async function retrieveHybrid(
     (method === "dense" && results[0].status === "rejected")
   )
     throw new AppError("DEPENDENCY_UNAVAILABLE");
-  if (results.some((result) => result.status === "rejected"))
+  if (results.some((result) => result.status === "rejected")) {
+    degraded?.();
     routeOutcomes.inc({ outcome: "degraded" });
+  }
   const lists = results.map((result) =>
     result.status === "fulfilled" ? result.value : [],
   );
@@ -134,7 +137,11 @@ export function hybridRetrieval(
         "Knowledge changed during retrieval",
       );
   }
-  async function query(generation: Generation, grounding = false) {
+  async function query(
+    generation: Generation,
+    grounding = false,
+    degraded?: () => void,
+  ) {
     return retrieveHybrid(
       generation,
       text,
@@ -142,6 +149,7 @@ export function hybridRetrieval(
       undefined,
       "hybrid",
       grounding,
+      degraded,
     );
   }
   return {
@@ -161,10 +169,15 @@ export function hybridRetrieval(
             .finally(() => shadowCount--);
         });
       }
+      request.signal?.throwIfAborted();
       const generation = await available(bot.hybridActive);
       if (generation && servingModels.has(generation.model)) {
         try {
-          const results = await query(generation, request.grounding);
+          const results = await query(
+            generation,
+            request.grounding,
+            request.degraded,
+          );
           await current();
           routeOutcomes.inc({ outcome: "active" });
           return results.slice(
@@ -181,6 +194,8 @@ export function hybridRetrieval(
         }
       }
       await current();
+      if (bot.hybridActive) request.degraded?.();
+      request.signal?.throwIfAborted();
       const results = await baseline.search(request);
       await current();
       return results;

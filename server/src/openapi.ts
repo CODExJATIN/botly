@@ -412,6 +412,51 @@ for (const [path, method, summary] of [
     },
   };
 }
+paths["/bot-api/delivery"] = {
+  get: {
+    summary: "Discover opt-in streaming support",
+    security: [{ botKey: [] }],
+    responses: {
+      200: {
+        description: "Supported delivery protocol",
+        content: json(object({ stream: { enum: ["botly-sse-v1", null] } })),
+      },
+      404: error,
+      429: error,
+    },
+  },
+};
+paths["/bot-api/botResponse/stream"] = {
+  post: {
+    summary: "Stream progress and verified replies using botly-sse-v1",
+    security: [{ botKey: [] }],
+    parameters: [
+      token,
+      {
+        name: "Idempotency-Key",
+        in: "header",
+        schema: { type: "string", pattern: "^[A-Za-z0-9_.-]{1,128}$" },
+      },
+    ],
+    requestBody: {
+      required: true,
+      content: json(object({ userMessage: { ...text, maxLength: 8000 } })),
+    },
+    responses: {
+      200: {
+        description:
+          "SSE accepted, progress, delta, final and error events. Final carries reply, token and grounded metadata.",
+        content: { "text/event-stream": { schema: string } },
+      },
+      400: error,
+      403: error,
+      404: error,
+      409: error,
+      429: error,
+      default: error,
+    },
+  },
+};
 for (const route of ["live", "ready"])
   operation(
     "/health/" + route,
