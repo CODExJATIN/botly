@@ -48,6 +48,22 @@ export type Providers = {
   encoder: EmbeddingProvider;
   generator: (name: string) => LLMProvider;
 };
+const supportsStreaming = (bot: ChatBot) =>
+  env.DELIVERY_STREAM_ENABLED &&
+  env.GROUNDING_ENABLED &&
+  bot.deliveryStream === true &&
+  bot.groundingMode === "pilot" &&
+  supportsLanguage(bot.language);
+
+export async function streamingAvailable(apikey: string) {
+  if (!env.DELIVERY_STREAM_ENABLED) return false;
+  const bot = await Bot.findOne({ apikey })
+    .select("deliveryStream groundingMode language")
+    .lean<ChatBot>();
+  if (!bot) throw new AppError("BOT_NOT_FOUND");
+  return supportsStreaming(bot);
+}
+
 export async function chat(
   providers: Providers,
   apikey: string,
@@ -61,14 +77,7 @@ export async function chat(
   const start = performance.now();
   const bot = await bots.byKey(apikey, !!providers.cache);
   if (!bot?.ownerid || !bot._id) throw new AppError("BOT_NOT_FOUND");
-  if (
-    delivery &&
-    (!env.DELIVERY_STREAM_ENABLED ||
-      !env.GROUNDING_ENABLED ||
-      bot.deliveryStream !== true ||
-      bot.groundingMode !== "pilot" ||
-      !supportsLanguage(bot.language))
-  )
+  if (delivery && !supportsStreaming(bot))
     throw new AppError("STREAM_DISABLED");
   delivery?.signal.throwIfAborted();
   const token = tokenFor(credential);

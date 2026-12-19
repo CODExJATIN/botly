@@ -1,10 +1,16 @@
+import { protocol } from "../delivery/contracts.js";
 import { stream } from "../delivery/stream.js";
 import type { Request } from "express";
 import { groundedFormat, groundedHeader } from "../grounding/contracts.js";
 import { Router } from "express";
 import { rateLimit, ipKeyGenerator } from "express-rate-limit";
 import { z } from "zod";
-import { chat, closeConversation, type Providers } from "./service.js";
+import {
+  chat,
+  closeConversation,
+  streamingAvailable,
+  type Providers,
+} from "./service.js";
 import { AppError } from "../../shared/errors.js";
 import { keyOf } from "../../shared/http.js";
 export type { Providers };
@@ -39,6 +45,11 @@ export function chatRoutes(providers: Providers) {
   }
   const daily = limit(86400000, 500);
   const hourly = limit(3600000, 100, true);
+  router.get("/delivery", limit(3600000, 200, true), async (req, res) => {
+    res.json({
+      stream: (await streamingAvailable(keyOf(req))) ? protocol : null,
+    });
+  });
   router.post("/botResponse/stream", daily, hourly, async (req, res) => {
     const { userMessage, credential, idempotency } = input(req);
     const key = keyOf(req);

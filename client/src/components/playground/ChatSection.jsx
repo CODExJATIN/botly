@@ -1,3 +1,4 @@
+import { sendChat } from "../../lib/chat-delivery.mjs";
 import axios from "axios";
 import ChatHeader from "./ChatHeader";
 import MessageList from "./MessageList";
@@ -15,7 +16,11 @@ const ChatSection = ({
   setIsTyping,
 }) => {
   const conversation = useRef({});
+  const [progress, setProgress] = useState("");
+  const [preview, setPreview] = useState("");
+  const [streaming, setStreaming] = useState(false);
   useEffect(() => () => {
+    conversation.current.controller?.abort();
     conversation.current = {};
   }, [selectedBot.apikey]);
   const quickPrompts = [
@@ -64,6 +69,7 @@ const ChatSection = ({
     const active = conversation.current;
     if (active.resetting) return;
     active.resetting = true;
+    active.controller?.abort();
     try {
       if (active.token) {
         await axios.post("/bot-api/conversation/reset", {}, {
@@ -81,6 +87,9 @@ const ChatSection = ({
     if (conversation.current !== active) return;
     conversation.current = {};
     setIsTyping(false);
+    setStreaming(false);
+    setProgress("");
+    setPreview("");
     setMessages([initialMessage(`Hello! I'm ${selectedBot.botname}. How can I assist you today?`)]);
   };
 
@@ -98,51 +107,71 @@ const ChatSection = ({
 
     setMessages((prev) => [...prev, userMessage]);
     setInputMessage("");
+    const controller = new AbortController();
+    active.controller = controller;
+    const idempotency = active.token && (active.retry?.message === userMessage.content
+      ? active.retry.key : crypto.randomUUID());
     setIsTyping(true);
 
     try {
-      const response = await axios.post(
-        `/bot-api/botResponse`,
-        { userMessage: inputMessage },
-        {
-          headers: {
-            apikey: selectedBot.apikey,
-            "X-Conversation-Token": active.token,
-            "X-Botly-Response-Format": "grounded-v1",
+      const response = await sendChat({
+        endpoint: "/bot-api",
+        apikey: selectedBot.apikey,
+        message: userMessage.content,
+        token: active.token,
+        idempotency,
+        signal: controller.signal,
+        stream: Boolean(selectedBot.deliveryStream),
+        updates: {
+          accepted: () => {
+            active.retry = idempotency ? { message: userMessage.content, key: idempotency } : undefined;
+            if (conversation.current === active) setStreaming(true);
           },
+          progress: (text) => { if (conversation.current === active) setProgress(text); },
+          delta: (text) => { if (conversation.current === active) setPreview(text); },
         },
-      );
-
-      if (conversation.current !== active) return;
-      active.token = response.headers["x-conversation-token"];
+      });
+      if (conversation.current !== active || active.resetting) return;
+      active.retry = undefined;
+      active.token = response.token;
 
       const botMessage = {
         id: (Date.now() + 1).toString(),
         role: "assistant",
-        meta: response.data.meta,
-        content: response.data.data || "Sorry, I didn’t understand that.",
+        meta: response.meta,
+        content: response.reply || "Sorry, I didn’t understand that.",
         timestamp: new Date(),
       };
 
       setMessages((prev) => [...prev, botMessage]);
     } catch (error) {
-      if (conversation.current !== active) return;
-      if (active.token && error.response?.data?.code === "CONVERSATION_RESTART") {
+      if (conversation.current !== active || active.resetting) return;
+      if (active.token && error.code === "CONVERSATION_RESTART") {
         conversation.current = {};
         setMessages([initialMessage("A new conversation has started. Send your message again.")]);
         setInputMessage(userMessage.content);
         setIsTyping(false);
+        setStreaming(false);
+        setProgress("");
+        setPreview("");
         return;
       }
+      if (active.retry || controller.signal.aborted) setInputMessage(userMessage.content);
       const errorMessage = {
         id: (Date.now() + 1).toString(),
         role: "assistant",
-        content: "⚠️ Error contacting the bot server.",
+        content: controller.signal.aborted ? "Response stopped." : "Couldn’t complete the response. Try again.",
         timestamp: new Date(),
       };
       setMessages((prev) => [...prev, errorMessage]);
     } finally {
-      if (conversation.current === active) setIsTyping(false);
+      if (conversation.current === active) {
+        active.controller = undefined;
+        setIsTyping(false);
+        setStreaming(false);
+        setProgress("");
+        setPreview("");
+      }
     }
   };
 
@@ -153,7 +182,7 @@ const ChatSection = ({
       <div className="flex-1 flex flex-col overflow-hidden">
         {/* Scrollable message list only */}
         <div className="flex-1 overflow-y-auto px-4 py-2">
-          <MessageList messages={messages} isTyping={isTyping} />
+          <MessageList messages={messages} isTyping={isTyping} progress={progress} preview={preview} />
         </div>
 
         {/* Quick prompts directly above input field */}
@@ -170,6 +199,7 @@ const ChatSection = ({
             setInputMessage={setInputMessage}
             isTyping={isTyping}
             handleSendMessage={handleSendMessage}
+            onStop={streaming ? () => conversation.current.controller?.abort() : undefined}
           />
         </div>
       </div>

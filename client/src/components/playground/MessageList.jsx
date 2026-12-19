@@ -2,7 +2,7 @@ import GroundedReply from "./GroundedReply";
 import { useEffect, useRef } from "react";
 import { Bot, Copy, User } from "lucide-react";
 
-const MessageList = ({ messages, isTyping }) => {
+const MessageList = ({ messages, isTyping, progress, preview }) => {
   const containerRef = useRef(null);
   const scrollRef = useRef(null); // 🔥 invisible bottom marker
 
@@ -16,7 +16,7 @@ const MessageList = ({ messages, isTyping }) => {
         });
       });
     }
-  }, [messages, isTyping]);
+  }, [messages, isTyping, preview]);
 
   const formatTime = (date) =>
     new Date(date).toLocaleTimeString("en-US", {
@@ -92,8 +92,8 @@ const MessageList = ({ messages, isTyping }) => {
                   style={{ animationDelay: "0.2s" }}
                 ></div>
               </div>
-              <span className="text-xs text-gray-400 ml-2">
-                AI is thinking...
+              <span role="status" className="text-xs text-gray-300 ml-2 whitespace-pre-line">
+                {preview || progress || "AI is thinking…"}
               </span>
             </div>
           </div>
