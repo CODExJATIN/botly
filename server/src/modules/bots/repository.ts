@@ -4,6 +4,7 @@ import mongoose from "mongoose";
 
 const botSchema = new mongoose.Schema(
   {
+    deliveryStream: Boolean,
     memoryMode: { type: String, enum: ["off", "shadow", "pilot"] },
     memoryProvider: { type: Boolean },
     groundingMode: { type: String, enum: ["off", "shadow", "pilot"] },
@@ -99,6 +100,7 @@ const botSchema = new mongoose.Schema(
 export const Bot = mongoose.model("Bot", botSchema);
 
 export type ChatBot = BotSearchState & {
+  deliveryStream?: boolean;
   memoryMode?: "off" | "shadow" | "pilot";
   memoryProvider?: boolean;
   groundingMode?: "off" | "shadow" | "pilot";

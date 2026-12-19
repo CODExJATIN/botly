@@ -1,3 +1,4 @@
+import type { Delivery } from "../delivery/contracts.js";
 import { AppError } from "../../shared/errors.js";
 import type {
   EmbeddingProvider,
@@ -25,6 +26,7 @@ export type GroundingDeps = {
 };
 export type GroundingInput = Scope & {
   message: string;
+  delivery?: Delivery;
   resolved?: string;
   memoryOutcome?: "restricted" | "clarify";
   instructions: string;
@@ -52,6 +54,8 @@ export async function assess(
   let decision: Decision;
   let hits = 0;
   try {
+    const signal = input.delivery?.signal;
+    signal?.throwIfAborted();
     const query = input.resolved ?? input.message;
     if (
       restricted(input.message, input.topics) ||
@@ -62,13 +66,16 @@ export async function assess(
       decision = { outcome: input.memoryOutcome, evidence: [] };
     } else {
       embedding = await deps.encoder.embed(query);
+      signal?.throwIfAborted();
       const rows = await deps.retriever.search({
         tenantId: input.tenantId,
         botId: input.botId,
         embedding,
         limit: 15,
         grounding: true,
+        signal,
       });
+      signal?.throwIfAborted();
       hits = rows.length;
       const started = performance.now();
       try {
@@ -105,6 +112,7 @@ export async function groundedAnswer(
     };
   }
   await deps.fresh();
+  input.delivery?.progress("generation");
   const evidence = (await deps.decorate(decision.evidence)).map(
     (row, index) => ({ ...row, id: "e" + (index + 1) }),
   );
@@ -125,8 +133,10 @@ export async function groundedAnswer(
           score: 0,
         })),
         grounding: { repair: attempt > 0 },
+        signal: input.delivery?.signal,
       });
     } catch (error) {
+      input.delivery?.signal.throwIfAborted();
       if (
         !(error instanceof AppError) ||
         !["PROVIDER_UNAVAILABLE", "LLM_TIMEOUT"].includes(error.code)
@@ -136,6 +146,7 @@ export async function groundedAnswer(
     } finally {
       times.generation = (times.generation ?? 0) + performance.now() - started;
     }
+    input.delivery?.signal.throwIfAborted();
     const validating = performance.now();
     const validated = validateAnswer(generated.text, evidence, input.topics);
     times.citation_validation =

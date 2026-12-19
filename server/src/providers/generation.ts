@@ -62,7 +62,10 @@ export function provider(
     async generate(input) {
       if (!options.key || !Object.hasOwn(endpoints, vendor))
         throw new AppError("PROVIDER_UNAVAILABLE");
-      const signal = options.signal ?? AbortSignal.timeout(options.timeout);
+      const timeout = options.signal ?? AbortSignal.timeout(options.timeout);
+      const signal = input.signal
+        ? AbortSignal.any([timeout, input.signal])
+        : timeout;
       const body = JSON.stringify({
         model: options.model,
         messages: messages(input),
@@ -96,6 +99,7 @@ export function provider(
               : undefined,
           };
         } catch (error) {
+          input.signal?.throwIfAborted();
           if (signal.aborted) throw new AppError("LLM_TIMEOUT");
           if (!(error instanceof TypeError)) break;
         }

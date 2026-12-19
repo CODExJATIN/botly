@@ -1,3 +1,4 @@
+import type { Delivery } from "../delivery/contracts.js";
 import {
   groundedAnswer,
   shadowGrounding,
@@ -8,7 +9,6 @@ import { supportsLanguage } from "../grounding/profile.js";
 import { configuredReranker } from "../grounding/reranker.js";
 import { groundingOutcomes, invalidCitations } from "../grounding/metrics.js";
 import { sameSnapshot, snapshot } from "../hybrid/contracts.js";
-import { scopedBot } from "../hybrid/repository.js";
 import type { GroundedMeta, Reranker } from "../grounding/contracts.js";
 import { hybridRetrieval } from "../hybrid/search.js";
 import { env } from "../../config/env.js";
@@ -35,7 +35,7 @@ import { context } from "../memory/context.js";
 import { active, Conversations, hash } from "../memory/store.js";
 import { route, type RewriteProvider } from "../memory/rewrite.js";
 import { memoryEvents } from "../memory/metrics.js";
-import type { ChatBot } from "../bots/repository.js";
+import { Bot, type ChatBot } from "../bots/repository.js";
 export type Providers = {
   runtime?: Runtime;
   reranker?: Reranker;
@@ -52,10 +52,21 @@ export async function chat(
   timings: Record<string, number>,
   rich = false,
   idempotency?: string,
+  delivery?: Delivery,
 ) {
   const start = performance.now();
   const bot = await bots.byKey(apikey, !!providers.cache);
   if (!bot?.ownerid || !bot._id) throw new AppError("BOT_NOT_FOUND");
+  if (
+    delivery &&
+    (!env.DELIVERY_STREAM_ENABLED ||
+      !env.GROUNDING_ENABLED ||
+      bot.deliveryStream !== true ||
+      bot.groundingMode !== "pilot" ||
+      !supportsLanguage(bot.language))
+  )
+    throw new AppError("STREAM_DISABLED");
+  delivery?.signal.throwIfAborted();
   const token = tokenFor(credential);
   const scope = scopeOf(bot);
   const conversationHash = legacyHash(scope, token);
@@ -67,6 +78,7 @@ export async function chat(
     token,
     !!credential,
     conversationHash,
+    !!delivery,
   );
   timings.conversation = performance.now() - started;
   if (!session) {
@@ -114,6 +126,8 @@ export async function chat(
     ]),
     idempotency,
     async () => {
+      delivery?.accepted();
+      delivery?.progress("retrieval");
       let resolution: Awaited<ReturnType<typeof route>> | undefined;
       let history: string[] = [];
       if (mode === "pilot") {
@@ -155,10 +169,23 @@ export async function chat(
         timings,
         rich,
         resolution,
+        delivery,
       );
+      if (delivery) await freshAnswer(bot, apikey);
       return { message, ...answer, duration: performance.now() - start };
     },
+    delivery?.signal,
   );
+  if (delivery) {
+    delivery.signal.throwIfAborted();
+    await freshAnswer(bot, apikey);
+    if (
+      !(await Conversations.exists({ _id: session._id, ...active(new Date()) }))
+    )
+      throw new AppError("CONVERSATION_RESTART");
+    delivery.accepted();
+    delivery.progress("delivery");
+  }
   if (committed && mode === "pilot")
     void providers.runtime?.summaries?.schedule({
       id: session._id,
@@ -211,6 +238,30 @@ export async function closeConversation(
     throw new AppError("CONVERSATION_RESTART");
 }
 
+async function freshAnswer(bot: ChatBot, key: string) {
+  const current = await Bot.findOne({
+    _id: bot._id,
+    ownerid: bot.ownerid,
+    apikey: key,
+  })
+    .select(
+      "knowledgeVersion ingestionVersion ingestionEpoch ingestionDeleted configVersion hybridActive groundingMode language",
+    )
+    .lean();
+  if (
+    !current ||
+    !sameSnapshot(snapshot(current), snapshot(bot)) ||
+    (current.configVersion ?? 0) !== (bot.configVersion ?? 0) ||
+    current.hybridActive !== bot.hybridActive ||
+    current.groundingMode !== bot.groundingMode ||
+    !supportsLanguage(current.language)
+  )
+    throw new AppError(
+      "DEPENDENCY_UNAVAILABLE",
+      "Knowledge or policy changed during the answer",
+    );
+}
+
 async function respond(
   providers: Providers,
   bot: ChatBot,
@@ -220,6 +271,7 @@ async function respond(
   timings: Record<string, number>,
   rich: boolean,
   resolution?: Awaited<ReturnType<typeof route>>,
+  delivery?: Delivery,
 ) {
   const scope = scopeOf(bot);
   const sources = bot.websitecontext.map((ctx, i) => ({
@@ -265,6 +317,7 @@ async function respond(
     ...scope,
     instructions: bot.prompt,
     message,
+    delivery,
     resolved,
     memoryOutcome,
     history,
@@ -292,21 +345,7 @@ async function respond(
         providers.reranker ?? configuredReranker(env.GROUNDING_MODEL_PATH),
       decorate: (evidence) =>
         sourceLabels(scope, captured.imported, captured.deleted, evidence),
-      async fresh() {
-        const current = await scopedBot(scope);
-        if (
-          !sameSnapshot(snapshot(current), captured) ||
-          (current.configVersion ?? 0) !== (bot.configVersion ?? 0) ||
-          current.hybridActive !== bot.hybridActive ||
-          current.groundingMode !== bot.groundingMode ||
-          current.apikey !== apikey ||
-          !supportsLanguage(current.language)
-        )
-          throw new AppError(
-            "DEPENDENCY_UNAVAILABLE",
-            "Knowledge or policy changed during the answer",
-          );
-      },
+      fresh: () => freshAnswer(bot, apikey),
     };
   }
   if (bot.groundingMode === "pilot" && deps) {

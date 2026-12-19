@@ -1,3 +1,5 @@
+import { stream } from "../delivery/stream.js";
+import type { Request } from "express";
 import { groundedFormat, groundedHeader } from "../grounding/contracts.js";
 import { Router } from "express";
 import { rateLimit, ipKeyGenerator } from "express-rate-limit";
@@ -19,45 +21,64 @@ export function chatRoutes(providers: Providers) {
         keyOf(req),
       handler: (_req, _res, next) => next(new AppError("RATE_LIMIT")),
     });
-  router.post(
-    "/botResponse",
-    limit(86400000, 500),
-    limit(3600000, 100, true),
-    async (req, res) => {
-      const { userMessage } = z
-        .object({ userMessage: z.string().trim().min(1).max(8000) })
-        .parse(req.body);
-      const credential = req.get("X-Conversation-Token");
-      const idempotency = req.get("Idempotency-Key");
-      if (
-        idempotency !== undefined &&
-        (!credential || !/^[\w.-]{1,128}$/.test(idempotency))
-      )
-        throw new AppError(
-          "VALIDATION_ERROR",
-          "Provide a valid idempotency key and conversation token",
-        );
+  function input(req: Request) {
+    const { userMessage } = z
+      .object({ userMessage: z.string().trim().min(1).max(8000) })
+      .parse(req.body);
+    const credential = req.get("X-Conversation-Token");
+    const idempotency = req.get("Idempotency-Key");
+    if (
+      idempotency !== undefined &&
+      (!credential || !/^[\w.-]{1,128}$/.test(idempotency))
+    )
+      throw new AppError(
+        "VALIDATION_ERROR",
+        "Provide a valid idempotency key and conversation token",
+      );
+    return { userMessage, credential, idempotency };
+  }
+  const daily = limit(86400000, 500);
+  const hourly = limit(3600000, 100, true);
+  router.post("/botResponse/stream", daily, hourly, async (req, res) => {
+    const { userMessage, credential, idempotency } = input(req);
+    const key = keyOf(req);
+    await stream(res, async (delivery) => {
       const result = await chat(
         providers,
-        keyOf(req),
+        key,
         userMessage,
         credential,
         res.locals.timings,
-        req.get(groundedHeader) === groundedFormat,
+        true,
         idempotency,
+        delivery,
       );
-      res
-        .set("X-Conversation-Token", result.token)
-        .status(201)
-        .json({
-          statusCode: 201,
-          success: true,
-          message: "bot response",
-          data: result.reply,
-          ...(result.meta ? { meta: result.meta } : {}),
-        });
-    },
-  );
+      if (!result.meta) throw new AppError("DEPENDENCY_UNAVAILABLE");
+      return { token: result.token, reply: result.reply, meta: result.meta };
+    });
+  });
+  router.post("/botResponse", daily, hourly, async (req, res) => {
+    const { userMessage, credential, idempotency } = input(req);
+    const result = await chat(
+      providers,
+      keyOf(req),
+      userMessage,
+      credential,
+      res.locals.timings,
+      req.get(groundedHeader) === groundedFormat,
+      idempotency,
+    );
+    res
+      .set("X-Conversation-Token", result.token)
+      .status(201)
+      .json({
+        statusCode: 201,
+        success: true,
+        message: "bot response",
+        data: result.reply,
+        ...(result.meta ? { meta: result.meta } : {}),
+      });
+  });
   router.post(
     "/conversation/reset",
     limit(3600000, 100, true),
