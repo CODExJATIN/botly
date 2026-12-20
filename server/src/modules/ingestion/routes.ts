@@ -1,3 +1,4 @@
+import { canonicalSite } from "./website.js";
 import {
   controlJob,
   jobById,
@@ -74,6 +75,10 @@ export function ingestionRoutes() {
   }).single("file");
   router.post(ingestionPath + "/knowledge/sources", upload, submit);
   router.put(ingestionPath + "/knowledge/sources/:sourceId", upload, submit);
+  if (env.INGESTION_DOCUMENTS_ENABLED) {
+    router.post(ingestionPath + "/knowledge/website", submitWebsite);
+    router.put(ingestionPath + "/knowledge/website/:sourceId", submitWebsite);
+  }
   router.get(ingestionPath + "/knowledge/sources", async (_req, res) => {
     res.json({
       sources: await listSources(res.locals.scope),
@@ -182,6 +187,43 @@ const submit: import("express").RequestHandler = async (req, res) => {
     res.status(202).json({ jobId: job.jobId });
   } catch (error) {
     if (stored && (error instanceof AppError || error instanceof z.ZodError))
+      await blobs().delete(stored.blob);
+    throw error;
+  }
+};
+
+const submitWebsite: import("express").RequestHandler = async (req, res) => {
+  const input = z
+    .object({
+      url: z.string().trim().min(1).max(2048),
+      sitemap: z.boolean().default(false),
+    })
+    .strict()
+    .parse(req.body);
+  const url = canonicalSite(input.url);
+  const key = z
+    .string()
+    .min(1)
+    .max(128)
+    .optional()
+    .parse(req.get("Idempotency-Key"));
+  const target = z.string().uuid().optional().parse(req.params.sourceId);
+  const stored = await blobs().put(Readable.from([url.href]));
+  try {
+    const job = await admit(
+      res.locals.scope,
+      {
+        ...stored,
+        format: input.sitemap ? "sitemap" : "website",
+        name: url.host + url.pathname,
+      },
+      key,
+      target,
+    );
+    if (job.replayed) await blobs().delete(stored.blob);
+    res.status(202).json({ jobId: job.jobId });
+  } catch (error) {
+    if (error instanceof AppError || error instanceof z.ZodError)
       await blobs().delete(stored.blob);
     throw error;
   }

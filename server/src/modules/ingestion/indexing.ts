@@ -1,3 +1,4 @@
+import { collectWebsite } from "./website.js";
 import { docxSections, pdfSections, readBinary } from "./documents.js";
 import { env } from "../../config/env.js";
 import {
@@ -84,11 +85,18 @@ export async function buildIndex(
     ? await (format === "pdf" ? pdfSections : docxSections)(
         await readBinary(data, checksum, maxBytes),
       )
-    : await parseKnowledge(
-        format,
-        await decode(data, checksum, maxBytes),
-        format === "faq" ? env.INGESTION_MAX_MANUAL : env.INGESTION_MAX_RECORDS,
-      );
+    : await (async () => {
+        const text = await decode(data, checksum, maxBytes);
+        if (format === "website" || format === "sitemap")
+          return collectWebsite(text, format === "sitemap");
+        return parseKnowledge(
+          format,
+          text,
+          format === "faq"
+            ? env.INGESTION_MAX_MANUAL
+            : env.INGESTION_MAX_RECORDS,
+        );
+      })();
   await stage({ stage: "chunk", progress: 10 });
   const model = await warmEncoder();
   const createdAt = job.createdAt;
