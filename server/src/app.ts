@@ -1,3 +1,4 @@
+import { telemetryRoutes } from "./modules/telemetry/routes.js";
 import {
   deliveryApprovalRoutes,
   deliveryRoutes,
@@ -73,6 +74,7 @@ export function createApp(
     requireSession,
     botRoutes(providers.encoder),
     deliveryApprovalRoutes(),
+    telemetryRoutes(),
     ingestionRoutes(),
     dashboardRoutes(owner),
   );

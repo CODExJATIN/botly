@@ -1,3 +1,4 @@
+import type { ProviderObservation } from "../telemetry/contracts.js";
 import type { GenerationRequest, LLMProvider } from "../rag/contracts.js";
 import { deliveryEvents, providerCircuit, providerUsage } from "./metrics.js";
 import { ProviderFailure } from "./failure.js";
@@ -43,6 +44,7 @@ export function deliveryGateway(
   primary: Vendor,
   secondary?: Vendor,
   degraded = () => {},
+  observe?: (event: ProviderObservation) => void,
 ): LLMProvider {
   let deadline: number | undefined;
   let attempts = 0;
@@ -64,6 +66,7 @@ export function deliveryGateway(
       throw new ProviderFailure("transient");
     }
     attempts++;
+    observe?.({ type: "attempt", vendor });
     deliveryEvents.inc({ operation, result: "attempt" });
     const timeout = new AbortController();
     const signal = input.signal
@@ -98,6 +101,7 @@ export function deliveryGateway(
       const result = await Promise.race([adapter.generate(request), interrupt]);
       settle = true;
       if (result.usage) {
+        observe?.({ type: "usage", vendor, ...result.usage });
         providerUsage.inc({ vendor, direction: "input" }, result.usage.input);
         providerUsage.inc({ vendor, direction: "output" }, result.usage.output);
       }
@@ -135,6 +139,7 @@ export function deliveryGateway(
         )
           throw error;
         selected = secondary;
+        observe?.({ type: "fallback" });
         degraded();
         deliveryEvents.inc({ operation: "fallback", result: "selected" });
         return run(selected, input);
