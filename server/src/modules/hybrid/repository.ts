@@ -83,6 +83,7 @@ export async function passages(
               title: 1,
               content: 1,
               headings: 1,
+              location: 1,
             },
           },
         )
@@ -97,6 +98,7 @@ export async function passages(
       input: row.title,
       output: row.content,
       headings: row.headings,
+      ...(row.location ? { location: row.location } : {}),
     })),
   ];
 }

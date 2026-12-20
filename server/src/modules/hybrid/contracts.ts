@@ -1,3 +1,4 @@
+import type { Location } from "../ingestion/store.js";
 import { createHash } from "node:crypto";
 import { z } from "zod";
 import type { Scope } from "../rag/contracts.js";
@@ -38,6 +39,7 @@ export type Passage = {
   input: string;
   output: string;
   headings: string[];
+  location?: Location;
 };
 export type IndexedPassage = Scope &
   Passage & { generation: string; hash: string };
@@ -65,5 +67,12 @@ export function sameSnapshot(a: Snapshot, b: Snapshot) {
   return digest(a) === digest(b);
 }
 export function passageHash(p: Passage) {
-  return digest([p.id, p.sourceId, p.input, p.output, p.headings]);
+  return digest([
+    p.id,
+    p.sourceId,
+    p.input,
+    p.output,
+    p.headings,
+    ...(p.location ? [p.location] : []),
+  ]);
 }

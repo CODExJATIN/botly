@@ -1,3 +1,5 @@
+import { collectWebsite } from "./website.js";
+import { docxSections, pdfSections, readBinary } from "./documents.js";
 import { env } from "../../config/env.js";
 import {
   hash,
@@ -41,6 +43,7 @@ export async function buildIndex(
   base: number,
   deleted: string[],
   assertClaim: () => Promise<void>,
+  websiteLoader = collectWebsite,
 ) {
   const scope = { tenantId: job.tenantId, botId: job.botId };
   const claim = { ...scope, jobId: job.jobId, lease: job.lease };
@@ -76,18 +79,25 @@ export async function buildIndex(
     prior?.sources.filter((x) => !removed.includes(x.sourceId)) ?? [];
   const maxBytes = env.INGESTION_MAX_FILE_SIZE_MB * 1024 ** 2;
   const files = blobStorage(env.INGESTION_BLOB_DIR, maxBytes);
-  const raw = await decode(
-    await files.open(job.input.blob),
-    job.input.checksum,
-    maxBytes,
-  );
-  const sections = await parseKnowledge(
-    job.input.format,
-    raw,
-    job.input.format === "faq"
-      ? env.INGESTION_MAX_MANUAL
-      : env.INGESTION_MAX_RECORDS,
-  );
+  const { format, blob, checksum } = job.input;
+  const data = await files.open(blob);
+  const binary = format === "pdf" || format === "docx";
+  const sections = binary
+    ? await (format === "pdf" ? pdfSections : docxSections)(
+        await readBinary(data, checksum, maxBytes),
+      )
+    : await (async () => {
+        const text = await decode(data, checksum, maxBytes);
+        if (format === "website" || format === "sitemap")
+          return websiteLoader(text, format === "sitemap");
+        return parseKnowledge(
+          format,
+          text,
+          format === "faq"
+            ? env.INGESTION_MAX_MANUAL
+            : env.INGESTION_MAX_RECORDS,
+        );
+      })();
   await stage({ stage: "chunk", progress: 10 });
   const model = await warmEncoder();
   const createdAt = job.createdAt;

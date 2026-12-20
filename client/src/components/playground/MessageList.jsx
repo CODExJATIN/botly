@@ -48,7 +48,7 @@ const MessageList = ({ messages, isTyping, progress, preview }) => {
             className={`max-w-xs sm:max-w-md ${message.role === "user" ? "order-1" : ""}`}
           >
             <div
-              className={`relative p-3 rounded-lg ${
+              className={`relative p-3 pr-8 rounded-lg ${
                 message.role === "user"
                   ? "bg-gradient-to-r from-blue-500 to-purple-600 text-white"
                   : "bg-gray-800/50 text-gray-100 border border-gray-700/50"

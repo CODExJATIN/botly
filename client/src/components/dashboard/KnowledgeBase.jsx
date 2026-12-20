@@ -20,6 +20,8 @@ export default function KnowledgeBase({ botId }) {
   const [busy, setBusy] = useState(false);
   const [file, setFile] = useState(null);
   const [replacement, setReplacement] = useState("");
+  const [siteUrl, setSiteUrl] = useState("");
+  const [sitemap, setSitemap] = useState(false);
   const [rows, setRows] = useState([]);
   const [announcement, setAnnouncement] = useState("");
   const [refreshKey, setRefreshKey] = useState(0);
@@ -65,7 +67,7 @@ export default function KnowledgeBase({ botId }) {
         request("/ingestion/jobs", { signal }),
         request("/knowledge/versions", { signal }),
       ]);
-      return { enabled: true, sources: data.sources, jobs, versions };
+      return { enabled: true, documentsEnabled: data.documentsEnabled, sources: data.sources, jobs, versions };
     },
     [base, request],
   );
@@ -137,6 +139,20 @@ export default function KnowledgeBase({ botId }) {
     }
   }
 
+  async function submitWebsite(event) {
+    event.preventDefault();
+    const path = "/knowledge/website" + (replacement ? "/" + encodeURIComponent(replacement) : "");
+    if (await act(path, {
+      method: replacement ? "PUT" : "POST",
+      headers: { "Content-Type": "application/json", "Idempotency-Key": crypto.randomUUID() },
+      body: JSON.stringify({ url: siteUrl, sitemap }),
+    }, "Website import submitted.")) {
+      setSiteUrl("");
+      setSitemap(false);
+      setReplacement("");
+    }
+  }
+
   if (snapshot?.enabled === false) return null;
   if (!snapshot)
     return error ? (
@@ -144,6 +160,7 @@ export default function KnowledgeBase({ botId }) {
     ) : (
       <p role="status">Loading knowledge base…</p>
     );
+  const websiteReplacement = snapshot.sources.some((source) => source.sourceId === replacement && ["website", "sitemap"].includes(source.format));
   return (
     <section
       aria-labelledby="knowledge-heading"
@@ -166,7 +183,7 @@ export default function KnowledgeBase({ botId }) {
           {error}
         </p>
       )}
-      <form onSubmit={submit} className="space-y-3">
+      {!websiteReplacement && <form onSubmit={submit} className="space-y-3">
         {replacement && (
           <p>
             Replacing{" "}
@@ -189,12 +206,12 @@ export default function KnowledgeBase({ botId }) {
           }}
         >
           <span className="block text-sm font-medium">
-            Choose a CSV, JSON, text, or Markdown file, or drop it here
+            {snapshot.documentsEnabled ? "Choose a PDF, DOCX, CSV, JSON, text, or Markdown file" : "Choose a CSV, JSON, text, or Markdown file, or drop it here"}
           </span>
           <input
             className="mt-2 block max-w-full text-sm"
             type="file"
-            accept=".csv,.json,.txt,.md"
+            accept={snapshot.documentsEnabled ? ".pdf,.docx,.csv,.json,.txt,.md" : ".csv,.json,.txt,.md"}
             onChange={(event) => setFile(event.target.files[0] ?? null)}
           />
         </label>
@@ -265,7 +282,23 @@ export default function KnowledgeBase({ botId }) {
         >
           {replacement ? "Submit replacement" : "Import knowledge"}
         </button>
-      </form>
+      </form>}
+      {snapshot.documentsEnabled && (!replacement || websiteReplacement) && (
+        <form onSubmit={submitWebsite} className="space-y-2 rounded border border-current/20 p-3">
+          <label className="block text-sm">Public HTTPS URL
+            <input type="url" required maxLength={2048} value={siteUrl} onChange={(event) => setSiteUrl(event.target.value)}
+              className="mt-1 block w-full rounded border p-2 text-slate-900" placeholder="https://docs.example.org/help" />
+          </label>
+          <label className="flex items-center gap-2 text-sm">
+            <input type="checkbox" checked={sitemap} onChange={(event) => setSitemap(event.target.checked)} />
+            Import pages from a sitemap
+          </label>
+          <button className={actionStyle} disabled={busy || !siteUrl.trim()}>
+            {websiteReplacement ? "Replace website source" : "Import website"}
+          </button>
+          {websiteReplacement && <button type="button" className={actionStyle} onClick={() => setReplacement("")}>Cancel replacement</button>}
+        </form>
+      )}
       <div className="space-y-2">
         <h3 className="font-semibold">Sources</h3>
         {!snapshot.sources.length && <p className="text-sm">No sources yet.</p>}

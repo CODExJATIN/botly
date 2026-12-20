@@ -1,3 +1,9 @@
+import {
+  pdfFixture,
+  docxFixture,
+  fixtureFetch,
+} from "../benchmarks/datasets/phase8.mjs";
+import { collectWebsite } from "../src/modules/ingestion/website.js";
 import { runtime } from "../src/infrastructure/runtime.js";
 import { afterAll, beforeAll, expect, it, vi } from "vitest";
 import { mkdir, mkdtemp, rm } from "node:fs/promises";
@@ -33,7 +39,11 @@ let api,
   sourceId,
   version;
 const containers = [];
-const opts = { INGESTION_V2_ENABLED: true, INGESTION_DASHBOARD_ENABLED: true };
+const opts = {
+  INGESTION_V2_ENABLED: true,
+  INGESTION_DASHBOARD_ENABLED: true,
+  INGESTION_DOCUMENTS_ENABLED: true,
+};
 const random = () => randomBytes(24).toString("hex");
 
 async function start(image, port, environment, command) {
@@ -235,7 +245,7 @@ it("persists before dispatch, replays identical submissions and rejects changed 
 });
 it("rejects wrong format, then publishes and serves verified evidence through the real queue", async () => {
   await call("post", bot._id, sourcePath)
-    .attach("file", Buffer.from("bad"), "wrong.pdf")
+    .attach("file", Buffer.from("bad"), "wrong.bin")
     .expect(400);
   close = ingestionQueue(publish);
   await expect
@@ -619,3 +629,65 @@ it("benchmarks chat during a concurrent CPU ingestion workload", async () => {
     }
   }
 }, 60000);
+
+it("publishes PDF, DOCX, website and sitemap fixtures and preserves provenance on their current chunks", async () => {
+  const local = await createBot(owner);
+  const scope = { tenantId: String(local.ownerid), botId: String(local._id) };
+  const worker = ingestionQueue((job, check) =>
+    publish(job, check, (url, sitemap) =>
+      collectWebsite(url, sitemap, fixtureFetch),
+    ),
+  );
+  try {
+    for (const [filename, bytes, expected] of [
+      ["pump.pdf", pdfFixture(), { page: 2 }],
+      ["pump.docx", docxFixture(), undefined],
+      [
+        "website",
+        { url: "https://manual.demo.org/startup" },
+        { publicUrl: "https://manual.demo.org/startup" },
+      ],
+      [
+        "sitemap",
+        { url: "https://manual.demo.org/sitemap.xml", sitemap: true },
+        { publicUrl: "https://manual.demo.org/startup" },
+      ],
+    ]) {
+      const submitted = Buffer.isBuffer(bytes)
+        ? await call("post", local._id, "/knowledge/sources")
+            .attach("file", bytes, filename)
+            .expect(202)
+        : await call("post", local._id, "/knowledge/website")
+            .send(bytes)
+            .expect(202);
+      const { jobId } = submitted.body;
+      await expect
+        .poll(
+          async () => (await store().jobs.findOne({ ...scope, jobId }))?.status,
+          { timeout: 15000 },
+        )
+        .toBe("completed");
+      const job = await store().jobs.findOne({ ...scope, jobId });
+      const current = await Bot.findById(local._id).lean();
+      const rows = await store()
+        .chunks.find({
+          ...scope,
+          version: current.ingestionVersion,
+          sourceId: job.sourceId,
+        })
+        .toArray();
+      expect(rows.length).toBeGreaterThan(0);
+      if (expected)
+        expect(rows.map((row) => row.location)).toContainEqual(expected);
+      else
+        expect(
+          rows.some((row) => row.headings.includes("Pressure checks")),
+        ).toBe(true);
+    }
+    await call("post", local._id, "/knowledge/website", visitor)
+      .send({ url: "https://manual.demo.org/startup" })
+      .expect(404);
+  } finally {
+    await worker();
+  }
+}, 45000);

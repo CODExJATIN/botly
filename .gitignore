@@ -39,3 +39,6 @@ server/benchmarks/reports/memory-*.json
 
 # Candidate-specific Phase 7 delivery evidence
 server/benchmarks/reports/delivery-*.json
+
+# Candidate-specific extended-source benchmark evidence
+server/benchmarks/reports/documents-*.json

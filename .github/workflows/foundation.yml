@@ -24,6 +24,7 @@ jobs:
             client/package-lock.json
             npm-module/package-lock.json
       - run: npm ci
+      - run: sudo apt-get update && sudo apt-get install -y poppler-utils
       - run: npm run lint && npm run typecheck
       - run: npm run model && npm run model:e5 && npm run model:reranker
       - run: npm run coverage -- --reporter=default --reporter=junit --outputFile.junit=coverage/tests.xml
@@ -102,6 +103,7 @@ jobs:
           test -s benchmarks/reports/delivery-10k.json
           test -s benchmarks/reports/delivery-fallback.json
           test -s benchmarks/reports/delivery-ui.json
+          test -s benchmarks/reports/documents-quality.json
       - uses: actions/upload-artifact@v4
         if: always()
         with:

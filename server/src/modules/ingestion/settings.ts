@@ -9,6 +9,7 @@ const integer = (max: number, initial: number) =>
 
 export const ingestionSettings = {
   INGESTION_V2_ENABLED: flag,
+  INGESTION_DOCUMENTS_ENABLED: flag,
   INGESTION_WORKER_ENABLED: flag,
   INGESTION_DASHBOARD_ENABLED: flag,
   INGESTION_BATCH_SIZE: integer(64, 16),

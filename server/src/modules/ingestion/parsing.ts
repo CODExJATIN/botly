@@ -3,13 +3,14 @@ import { Readable } from "node:stream";
 import csv from "csv-parser";
 import { z } from "zod";
 import { AppError } from "../../shared/errors.js";
-import type { Format } from "./store.js";
+import type { Format, Location } from "./store.js";
 
 export type Section = {
   title: string;
   content: string;
   headings: string[];
   record: number;
+  location?: Location;
 };
 export const normalize = (text: string) =>
   text
