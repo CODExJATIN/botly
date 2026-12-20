@@ -121,7 +121,9 @@ services:
     profiles: [monitoring]
     image: prom/prometheus:v3.5.0
     networks: [data]
-    volumes: [./infrastructure/monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro]
+    volumes:
+      - ./infrastructure/monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./infrastructure/monitoring/rag.rules.yml:/etc/prometheus/rag.rules.yml:ro
     secrets: [operator]
   grafana:
     profiles: [monitoring]

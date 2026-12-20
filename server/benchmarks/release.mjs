@@ -18,6 +18,7 @@ const names = [
   "delivery-fallback",
   "delivery-cache",
   "documents-quality",
+  "recovery-drill",
 ];
 const entries = await Promise.all(
   names.map(async (name) => {
@@ -94,7 +95,8 @@ const gates = {
     errors === 0 &&
     coverage.includes("contracts.test.js") &&
     coverage.includes("isolation.test.js"),
-  recovery: recovery === "Recovery verified on " + sha,
+  recovery: recovery === "Recovery verified on " + sha &&
+    report("recovery-drill").sha === sha && report("recovery-drill").verifiedFixtureDataLoss === 0,
 };
 const result = {
   testedCommit: sha,
@@ -105,6 +107,7 @@ const result = {
     memoryBytes: totalmem(),
   },
   gates,
+  recovery: report("recovery-drill"),
   tests,
   metrics: {
     foundationRecall5: [

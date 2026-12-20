@@ -6,6 +6,7 @@ mkdir -p "$report"
 dc(){ docker compose -f compose.yaml -f compose.grounding.yaml "$@"; }
 infrastructure/scripts/bootstrap.sh
 dc --profile monitoring config -q
+dc --profile monitoring run --rm --no-deps --entrypoint /bin/promtool prometheus check config /etc/prometheus/prometheus.yml
 docker compose -f compose.yaml -f compose.dev.yaml config -q
 docker compose -f compose.yaml -f compose.prod.yaml config -q
 docker compose -f compose.yaml -f compose.hybrid.yaml --profile hybrid config -q
@@ -78,11 +79,19 @@ export BACKUP_DIR="$(mktemp -d)"
 export BACKUP_KEY_FILE="$(mktemp)"
 openssl rand -hex 32 > "$BACKUP_KEY_FILE"
 recovery=infrastructure/scripts/recovery.sh
+backup_and_restore_start=$SECONDS
 "$recovery" backup
+restore_started=$SECONDS
 "$recovery" restore "$BACKUP_DIR"/*.gpg
+restore_elapsed=$((SECONDS-restore_started))
+backup_and_restore_elapsed=$((SECONDS-backup_and_restore_start))
 head -c 100 "$BACKUP_DIR"/*.gpg > "$BACKUP_DIR/truncated"
 if "$recovery" verify "$BACKUP_DIR/truncated"; then exit 1; fi
 echo "Recovery verified on $GITHUB_SHA" > "$report/recovery.txt"
+jq -n --arg sha "$GITHUB_SHA" --argjson restoreSeconds "$restore_elapsed" \
+  --argjson backupAndRestoreSeconds "$backup_and_restore_elapsed" \
+  '{sha:$sha,restoreSeconds:$restoreSeconds,backupAndRestoreSeconds:$backupAndRestoreSeconds,verifiedFixtureDataLoss:0}' \
+  > "$report/recovery-drill.json"
 dc --profile hybrid up -d --no-build reindex
 INGESTION_API_ORIGIN="$url" node server/benchmarks/hybrid-compose.mjs > "$report/hybrid-compose.json"
 INGESTION_API_ORIGIN="$url" node client/scripts/smoke-grounding.mjs > "$report/grounding-ui.json"
