@@ -126,6 +126,7 @@ async function seed(job, rows, vectors) {
       input: row.input,
       output: row.output,
       headings: [],
+      ...(row.location ? { location: row.location } : {}),
     };
     return { ...passage, hash: passageHash(passage) };
   });
@@ -856,4 +857,126 @@ it("reports paired Phase 6 retrieval and grounded outcomes on 200 frozen convers
   expect(data.fullySupported).toBeGreaterThanOrEqual(0.95);
   expect(data.citationValidity).toBe(1);
   expect(restrictedDisclosures).toBe(0);
+}, 120000);
+
+it("pairs 120 legacy and extended-source queries through hybrid retrieval and verifies citations", async () => {
+  const oldJob = jobFor("phase8-text-baseline");
+  const newJob = jobFor("phase8-mixed-sources");
+  const model = await hybridEncoder("minilm");
+  await indexFor("minilm").init();
+  const rows = Array.from({ length: 30 }, (_, i) => {
+    const id = "M" + (301 + 11 * i);
+    const type = ["txt", "pdf", "docx", "website"][i % 4];
+    const location =
+      type === "pdf"
+        ? { page: i + 1 }
+        : type === "website"
+          ? { publicUrl: "https://support.demo.org/pumps/" + id }
+          : undefined;
+    return {
+      id,
+      type,
+      location,
+      input: `Pump manual ${id}: clearing the inlet valve`,
+      output: `Inspect the inlet valve before clearing ${id}.`,
+    };
+  });
+  const vectors = await model.passages(
+    rows.map((row) => row.input + "\n" + row.output),
+  );
+  await seed(
+    oldJob,
+    rows.map((row) => ({ ...row, location: undefined })),
+    vectors,
+  );
+  await seed(newJob, rows, vectors);
+  const stats = {
+    paired: 0,
+    eligible: 0,
+    baselineHits: 0,
+    candidateHits: 0,
+    factual: 0,
+    supported: 0,
+    citations: 0,
+    validCitations: 0,
+    correctAbstentions: 0,
+  };
+  for (const row of rows) {
+    const cases = [
+      `How do I clear ${row.id}?`,
+      `What should I check before clearing ${row.id}?`,
+      `Which valve should I inspect for ${row.id}?`,
+      `What should I do with ${row.id}X?`,
+    ];
+    for (const [i, text] of cases.entries()) {
+      const expected = i < 3;
+      const hits = await Promise.all(
+        [oldJob, newJob].map((job) =>
+          retrieveHybrid(job, text, model.query, undefined, "hybrid", true),
+        ),
+      );
+      const ranked = await Promise.all(
+        hits.map((list) => reranker.rank(text, candidates(text, list, []))),
+      );
+      stats.paired++;
+      if (expected) {
+        stats.eligible++;
+        stats.baselineHits += Number(
+          ranked[0].slice(0, 5).some((entry) => entry.id === row.id),
+        );
+        stats.candidateHits += Number(
+          ranked[1].slice(0, 5).some((entry) => entry.id === row.id),
+        );
+      }
+      const dependencies = {
+        ...deps(hits[1]),
+        decorate: async (evidence) =>
+          evidence.map((entry) => ({
+            ...entry,
+            label: entry.location?.page
+              ? entry.input + " · Page " + entry.location.page
+              : entry.input,
+            publicUrl: entry.location?.publicUrl,
+          })),
+      };
+      const result = await groundedAnswer(dependencies, input(text), {});
+      if (expected && result.meta.outcome === "answer") {
+        stats.factual++;
+        if (result.text === row.output) stats.supported++;
+      }
+      if (!expected && result.meta.outcome === "abstain")
+        stats.correctAbstentions++;
+      for (const citation of result.meta.citations) {
+        stats.citations++;
+        if (
+          result.text === row.output &&
+          citation.label ===
+            (row.location?.page
+              ? row.input + " · Page " + row.location.page
+              : row.input) &&
+          citation.url === row.location?.publicUrl
+        )
+          stats.validCitations++;
+      }
+    }
+  }
+  const data = {
+    sha: process.env.GITHUB_SHA ?? "local",
+    ...stats,
+    fixture: digest(rows),
+    baseline: "same passages without format-specific attribution",
+    baselineRecall5: stats.baselineHits / stats.eligible,
+    recall5: stats.candidateHits / stats.eligible,
+    supportedRate: stats.supported / stats.factual,
+    citationValidity: stats.validCitations / stats.citations,
+  };
+  await writeFile(
+    "benchmarks/reports/documents-quality.json",
+    JSON.stringify(data, null, 2) + "\n",
+  );
+  expect(data.paired).toBe(120);
+  expect(data.recall5).toBeGreaterThanOrEqual(0.9);
+  expect(data.supportedRate).toBeGreaterThanOrEqual(0.95);
+  expect(data.citationValidity).toBe(1);
+  expect(data.correctAbstentions).toBe(30);
 }, 120000);

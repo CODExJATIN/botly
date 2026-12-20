@@ -12,7 +12,11 @@ const filter = (scope: Scope) => ({
   ownerid: scope.tenantId,
 });
 
-export async function publish(job: Job, assertClaim: () => Promise<void>) {
+export async function publish(
+  job: Job,
+  assertClaim: () => Promise<void>,
+  websiteLoader?: Parameters<typeof buildIndex>[5],
+) {
   const scope = { tenantId: job.tenantId, botId: job.botId };
   const { jobs, versions } = store();
   const identity = { ...scope, jobId: job.jobId, lease: job.lease };
@@ -47,7 +51,14 @@ export async function publish(job: Job, assertClaim: () => Promise<void>) {
     epoch !== (bot.ingestionEpoch ?? 0)
   )
     throw new AppError("CONFLICT", "Knowledge changed during import");
-  await buildIndex(job, version, base, bot.ingestionDeleted ?? [], assertClaim);
+  await buildIndex(
+    job,
+    version,
+    base,
+    bot.ingestionDeleted ?? [],
+    assertClaim,
+    websiteLoader,
+  );
   await exclusive(botKey(scope), async () => {
     await assertClaim();
     const latest = await owned(scope);

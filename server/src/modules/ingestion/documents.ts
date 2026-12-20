@@ -175,6 +175,7 @@ export async function docxSections(bytes: Buffer): Promise<Section[]> {
   let body: string[] = [];
   let paragraph: string[] = [];
   let inText = false;
+  let root = false;
   let style = "";
   let table: { cells: string[]; header?: string[]; cell: string[] } | undefined;
   const flush = () => {
@@ -192,6 +193,17 @@ export async function docxSections(bytes: Buffer): Promise<Section[]> {
     throw invalid("DOCX XML declarations are unsupported");
   });
   parser.on("opentag", (tag) => {
+    if (!root) {
+      root = true;
+      if (
+        tag.local !== "document" ||
+        ![
+          "http://schemas.openxmlformats.org/wordprocessingml/2006/main",
+          "http://purl.oclc.org/ooxml/wordprocessingml/main",
+        ].includes(tag.uri)
+      )
+        throw invalid("Invalid DOCX document namespace");
+    }
     if (tag.local === "p") {
       paragraph = [];
       style = "";
@@ -227,8 +239,10 @@ export async function docxSections(bytes: Buffer): Promise<Section[]> {
       table.cell = [];
     }
     if (table && tag.local === "tr") {
-      if (!table.header) table.header = [...table.cells];
-      else
+      if (!table.header) {
+        table.header = [...table.cells];
+        body.push(table.cells.join(" | "));
+      } else
         body.push(
           table.cells
             .map((cell, i) =>

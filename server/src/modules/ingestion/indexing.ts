@@ -43,6 +43,7 @@ export async function buildIndex(
   base: number,
   deleted: string[],
   assertClaim: () => Promise<void>,
+  websiteLoader = collectWebsite,
 ) {
   const scope = { tenantId: job.tenantId, botId: job.botId };
   const claim = { ...scope, jobId: job.jobId, lease: job.lease };
@@ -88,7 +89,7 @@ export async function buildIndex(
     : await (async () => {
         const text = await decode(data, checksum, maxBytes);
         if (format === "website" || format === "sitemap")
-          return collectWebsite(text, format === "sitemap");
+          return websiteLoader(text, format === "sitemap");
         return parseKnowledge(
           format,
           text,

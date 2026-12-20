@@ -524,14 +524,20 @@ for (const [method, path, summary, code] of [
         ? {
             requestBody: {
               required: true,
-              content: {
-                ...json(array(object({ input: string, output: string }))),
-                "multipart/form-data": {
-                  schema: object({
-                    file: { type: "string", format: "binary" },
-                  }),
-                },
-              },
+              content: path.startsWith("/knowledge/website")
+                ? json(
+                    object({ url: string, sitemap: { type: "boolean" } }, [
+                      "url",
+                    ]),
+                  )
+                : {
+                    ...json(array(object({ input: string, output: string }))),
+                    "multipart/form-data": {
+                      schema: object({
+                        file: { type: "string", format: "binary" },
+                      }),
+                    },
+                  },
             },
           }
         : {}),

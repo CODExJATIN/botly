@@ -51,14 +51,21 @@ const transient = () =>
   new AppError("DEPENDENCY_UNAVAILABLE", "Website could not be reached");
 const timeout = (parent: AbortSignal) =>
   AbortSignal.any([parent, AbortSignal.timeout(limits.webRequestMs)]);
-async function fetchPage(url: URL, parent: AbortSignal): Promise<Http> {
+export async function fetchPage(
+  url: URL,
+  parent: AbortSignal,
+  resolveAddresses: (hostname: string) => Promise<LookupAddress[]> = (
+    hostname,
+  ) => lookup(hostname, { all: true }),
+  open = request,
+): Promise<Http> {
   const signal = timeout(parent);
   const addresses = await new Promise<LookupAddress[]>((resolve, reject) => {
     function cancel() {
       reject(transient());
     }
     signal.addEventListener("abort", cancel, { once: true });
-    lookup(url.hostname, { all: true })
+    resolveAddresses(url.hostname)
       .then(resolve, () => reject(transient()))
       .finally(() => signal.removeEventListener("abort", cancel));
   });
@@ -71,7 +78,7 @@ async function fetchPage(url: URL, parent: AbortSignal): Promise<Http> {
   const { address, family } = addresses[0];
   signal.throwIfAborted();
   return new Promise((resolve, reject) => {
-    const connection = request(
+    const connection = open(
       url,
       {
         signal,
