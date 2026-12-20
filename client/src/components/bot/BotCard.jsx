@@ -1,54 +1,37 @@
-import React from "react";
-import { motion } from "framer-motion";
-import {
-  MdOutlineKey,
-  MdLanguage,
-  MdOutlineDescription,
-  MdOutlineArrowForwardIos,
-} from "react-icons/md";
-import { BsRobot } from "react-icons/bs";
+import { ArrowUpRight, Bot, Globe2 } from "lucide-react";
 
-const BotCard = ({ bot, onSelect }) => {
+export default function BotCard({ bot, onSelect }) {
+  const createdAt = new Date(bot.createdAt);
+  const hasDate = bot.createdAt && Number.isFinite(createdAt.valueOf());
+
   return (
-    <motion.div
-      whileHover={{ scale: 1.02 }}
-      whileTap={{ scale: 0.98 }}
+    <button
+      type="button"
+      aria-label={`Open ${bot.botname}`}
       onClick={() => onSelect(bot)}
-      className="cursor-pointer rounded-2xl bg-gradient-to-br from-zinc-800 to-zinc-900 text-white shadow-lg border border-white/10 transition-all p-6 flex flex-col justify-between group hover:shadow-indigo-300"
+      className="group flex h-full w-full cursor-pointer flex-col rounded-2xl border border-white/10 bg-[#1a1820] p-5 text-left hover:border-violet-400/60 hover:bg-[#211d2b] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-violet-300"
     >
-      {/* Header */}
-      <div className="flex items-center justify-between mb-5">
-        <h3 className="text-2xl font-semibold">{bot.botname}</h3>
-        <div className="text-gray-400 group-hover:translate-x-1 transition-transform">
-          <MdOutlineArrowForwardIos size={20} />
-        </div>
-      </div>
-
-      {/* Details */}
-      <div className="space-y-3 text-sm">
-        <div className="flex items-center gap-2">
-          <BsRobot size={18} className="text-gray-400" />
-          <span className="font-medium">{bot.bottype}</span>
-        </div>
-
-        <div className="flex items-center gap-2">
-          <MdLanguage size={18} className="text-gray-400" />
-          <span>{bot.language || "N/A"}</span>
-        </div>
-
-        <div className="flex items-start gap-2">
-          <MdOutlineDescription size={18} className="mt-0.5 text-gray-400" />
-          <p className="line-clamp-3 text-white/80">{bot.description}</p>
-        </div>
-      </div>
-
-      {/* Footer */}
-      <div className="mt-5 text-xs text-gray-400">
-        <span className="font-semibold">Created:</span>{" "}
-        {new Date(bot.createdAt).toLocaleDateString()}
-      </div>
-    </motion.div>
+      <span className="mb-4 flex w-full items-center justify-between">
+        <span className="grid size-10 place-items-center rounded-xl bg-violet-400/12 text-violet-300">
+          <Bot size={20} aria-hidden="true" />
+        </span>
+        <ArrowUpRight size={19} aria-hidden="true" className="text-zinc-400 group-hover:text-violet-200" />
+      </span>
+      <span className="break-words text-xl font-semibold tracking-tight text-zinc-50">{bot.botname}</span>
+      <span className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-zinc-400">
+        {bot.bottype && <span>{bot.bottype}</span>}
+        {bot.language && (
+          <span className="inline-flex items-center gap-1">
+            <Globe2 size={13} aria-hidden="true" /> {bot.language}
+          </span>
+        )}
+      </span>
+      {bot.description && <span className="mt-3 line-clamp-3 break-words text-sm leading-relaxed text-zinc-300">{bot.description}</span>}
+      {hasDate && (
+        <span className="mt-auto pt-5 text-xs text-zinc-400">
+          Created <time dateTime={createdAt.toISOString()}>{createdAt.toLocaleDateString()}</time>
+        </span>
+      )}
+    </button>
   );
-};
-
-export default BotCard;
+}
