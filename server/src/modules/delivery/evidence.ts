@@ -14,7 +14,13 @@ import type { reference } from "./cache.js";
 
 type Reference = z.infer<typeof reference>;
 const fingerprint = (row: Omit<RetrievedChunk, "score">) =>
-  digest([row.id, row.sourceId, row.input, row.output]);
+  digest([
+    row.id,
+    row.sourceId,
+    row.input,
+    row.output,
+    ...(row.location ? [row.location] : []),
+  ]);
 export const refsFor = (rows: RetrievedChunk[]): Reference[] =>
   rows.map(({ id, score, ...row }) => ({
     id,
@@ -60,6 +66,7 @@ export async function hydrate(
           input: row.input,
           output: row.output,
           sourceId: row.sourceId,
+          ...(row.location ? { location: row.location } : {}),
         });
       }
     }
@@ -84,6 +91,7 @@ export async function hydrate(
           input: row.title,
           output: row.content,
           sourceId: row.sourceId,
+          ...(row.location ? { location: row.location } : {}),
         });
     }
   }

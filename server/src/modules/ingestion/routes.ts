@@ -83,6 +83,7 @@ export function ingestionRoutes() {
     res.json({
       sources: await listSources(res.locals.scope),
       dashboardEnabled: env.INGESTION_DASHBOARD_ENABLED,
+      ...(env.INGESTION_DOCUMENTS_ENABLED ? { documentsEnabled: true } : {}),
     });
   });
   router.get(

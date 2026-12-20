@@ -21,9 +21,17 @@ export async function sourceLabels(
     .find({ ...scope, $or: refs }, { projection: { sourceId: 1, name: 1 } })
     .toArray();
   const labels = new Map(found.map((row) => [row.sourceId, row.name]));
-  return evidence.map((row) =>
-    row.sourceId && labels.has(row.sourceId)
-      ? { ...row, label: labels.get(row.sourceId) }
-      : row,
-  );
+  return evidence.map((row) => {
+    const name = row.sourceId && labels.get(row.sourceId);
+    if (!name) return row;
+    const { page, publicUrl } = row.location ?? {};
+    if (page) return { ...row, label: name.slice(0, 90) + " · Page " + page };
+    if (publicUrl)
+      return {
+        ...row,
+        label: row.input.replace(/\s*\/\s*/gu, " · "),
+        publicUrl,
+      };
+    return { ...row, label: name };
+  });
 }

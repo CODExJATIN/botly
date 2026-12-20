@@ -479,6 +479,8 @@ for (const path of ["/health/dependencies", "/metrics"])
   };
 const ingestionBase = "/frontend-api/bots/{botId}";
 for (const [method, path, summary, code] of [
+  ["post", "/knowledge/website", "Submit public website or sitemap", 202],
+  ["put", "/knowledge/website/{sourceId}", "Replace a website source", 202],
   ["get", "/knowledge/sources", "List knowledge sources", 200],
   ["post", "/knowledge/sources", "Submit knowledge", 202],
   ["get", "/knowledge/sources/{sourceId}", "Read source metadata", 200],

@@ -1,3 +1,4 @@
+import type { Location } from "../ingestion/store.js";
 export type Scope = { botId: string; tenantId: string };
 export type Source = Scope & {
   id: string;
@@ -8,6 +9,7 @@ export type Source = Scope & {
 export type RetrievedChunk = Pick<Source, "id" | "input" | "output"> & {
   score: number;
   sourceId?: string;
+  location?: Location;
 };
 export type RetrievalQuery = Scope & {
   embedding: number[];

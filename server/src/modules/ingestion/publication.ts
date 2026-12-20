@@ -182,7 +182,12 @@ export function publishedRetrieval(
             input: chunk.title,
             output: chunk.content,
             score,
-            ...(query.grounding ? { sourceId: chunk.sourceId } : {}),
+            ...(query.grounding
+              ? {
+                  sourceId: chunk.sourceId,
+                  ...(chunk.location ? { location: chunk.location } : {}),
+                }
+              : {}),
           };
         }),
       ]

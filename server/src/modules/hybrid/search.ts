@@ -106,7 +106,12 @@ export async function retrieveHybrid(
       input: row.input,
       output: row.output,
       score: hit.score,
-      ...(includeSource ? { sourceId: row.sourceId } : {}),
+      ...(includeSource
+        ? {
+            sourceId: row.sourceId,
+            ...(row.location ? { location: row.location } : {}),
+          }
+        : {}),
     };
   });
 }
