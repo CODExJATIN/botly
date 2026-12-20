@@ -80,5 +80,10 @@
     "typescript": "^5.9.3",
     "typescript-eslint": "^8.76.0",
     "vitest": "^5.1.2"
+  },
+  "overrides": {
+    "@qdrant/js-client-rest": {
+      "undici": "7.30.5"
+    }
   }
 }

@@ -30,6 +30,9 @@ services:
       JWT_SECRET: ${JWT_SECRET:?}
       OPERATOR_TOKEN: ${OPERATOR_TOKEN:?}
       METRICS_ENABLED: "true"
+      RAG_ANALYTICS_ENABLED: ${RAG_ANALYTICS_ENABLED:-false}
+      RAG_ANALYTICS_RETENTION_DAYS: ${RAG_ANALYTICS_RETENTION_DAYS:-30}
+      RAG_PROVIDER_RATES_JSON: ${RAG_PROVIDER_RATES_JSON:-}
       HYBRID_SEARCH_ENABLED: ${HYBRID_SEARCH_ENABLED:-false}
       INGESTION_V2_ENABLED: ${INGESTION_V2_ENABLED:-false}
       INGESTION_DOCUMENTS_ENABLED: ${INGESTION_DOCUMENTS_ENABLED:-false}
@@ -118,7 +121,9 @@ services:
     profiles: [monitoring]
     image: prom/prometheus:v3.5.0
     networks: [data]
-    volumes: [./infrastructure/monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro]
+    volumes:
+      - ./infrastructure/monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./infrastructure/monitoring/rag.rules.yml:/etc/prometheus/rag.rules.yml:ro
     secrets: [operator]
   grafana:
     profiles: [monitoring]

@@ -1,3 +1,5 @@
+import type { ProviderObservation } from "../telemetry/contracts.js";
+import { observeReply } from "../telemetry/store.js";
 import { deliveryGateway, type DeliveryProvider } from "../delivery/gateway.js";
 import { selectVendor } from "../delivery/settings.js";
 import { cachedGrounding } from "../delivery/grounded-cache.js";
@@ -82,6 +84,19 @@ export async function chat(
   delivery?.signal.throwIfAborted();
   const token = tokenFor(credential);
   const scope = scopeOf(bot);
+  const event: ProviderObservation[] = [];
+  const providerObservation = env.RAG_ANALYTICS_ENABLED
+    ? (entry: ProviderObservation) => event.push(entry)
+    : undefined;
+  const observe = ({ model, meta }: { model: string; meta?: GroundedMeta }) =>
+    observeReply(scope, {
+      model,
+      meta,
+      event,
+      transport: delivery ? "stream" : "json",
+      elapsedMs: performance.now() - start,
+      retrieverMs: timings.grounding ?? timings.retrieval,
+    });
   const conversationHash = legacyHash(scope, token);
   const filter = { apikey, conversationHash };
   const started = performance.now();
@@ -120,6 +135,7 @@ export async function chat(
       timings,
       rich,
       onCommit,
+      providerObservation,
     );
     await record(filter, {
       message,
@@ -127,6 +143,7 @@ export async function chat(
       elapsed: performance.now() - start,
     });
     storeAnswer();
+    observe(answer);
     return {
       token,
       reply: answer.reply,
@@ -192,6 +209,7 @@ export async function chat(
         timings,
         rich,
         onCommit,
+        providerObservation,
         resolution,
         delivery,
       );
@@ -200,6 +218,7 @@ export async function chat(
     },
     delivery?.signal,
   );
+  if (committed) observe(turn);
   if (delivery) {
     delivery.signal.throwIfAborted();
     await freshAnswer(bot, apikey);
@@ -296,6 +315,7 @@ async function respond(
   timings: Record<string, number>,
   rich: boolean,
   onCommit: (write: () => Promise<void>) => void,
+  providerObservation?: (entry: ProviderObservation) => void,
   resolution?: Awaited<ReturnType<typeof route>>,
   delivery?: Delivery,
 ) {
@@ -401,6 +421,7 @@ async function respond(
           primary,
           secondary,
           cached?.degrade,
+          providerObservation,
         );
         deps.generator = () => gateway;
       }

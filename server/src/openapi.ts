@@ -477,6 +477,25 @@ for (const path of ["/health/dependencies", "/metrics"])
       },
     },
   };
+paths["/frontend-api/bots/{botId}/rag-analytics"] = {
+  get: {
+    summary: "Read owner-scoped answer analytics",
+    security: [{ session: [] }],
+    parameters: [
+      { name: "botId", in: "path", required: true, schema: string },
+      { name: "period", in: "query", schema: { enum: ["24h", "7d", "30d"] } },
+    ],
+    responses: {
+      200: {
+        description: "Bounded answer, latency and provider aggregates",
+        content: json({ type: "object" }),
+      },
+      400: error,
+      401: error,
+      404: error,
+    },
+  },
+};
 const ingestionBase = "/frontend-api/bots/{botId}";
 for (const [method, path, summary, code] of [
   ["post", "/knowledge/website", "Submit public website or sitemap", 202],

@@ -1,3 +1,4 @@
+import RagAnalytics from "../components/dashboard/RagAnalytics";
 import React, { useEffect, useState } from "react";
 import { AnimatePresence } from "framer-motion";
 import sampleAnalytics from "../components/dashboard/sampleAnalytics";
@@ -119,6 +120,7 @@ const BotlyDashboard = ({ bot, setSelectedBot, onContextUpdate }) => {
 
       {/* Analytics Summary */}
       {analytics && <AnalyticsSummary analytics={analytics} />}
+      {bot._id && <RagAnalytics key={bot._id} botId={bot._id} />}
 
       {/* Charts */}
       <Charts analytics={analytics} />

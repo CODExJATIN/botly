@@ -1,0 +1,32 @@
+groups:
+  - name: botly-rag
+    rules:
+      - alert: BotlyMetricsUnavailable
+        expr: up{job="botly"} == 0
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: Botly API metrics cannot be scraped
+      - alert: BotlyDependencyUnavailable
+        expr: botly_dependency_available == 0
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: Botly dependency remains unavailable
+          description: Check the authenticated dependency endpoint.
+      - alert: BotlyProviderCircuitOpen
+        expr: botly_delivery_provider_circuit_open == 1
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: A configured generation route is repeatedly failing
+      - alert: BotlyAnalyticsDropped
+        expr: sum(increase(botly_rag_rollup_writes_total{result=~"dropped|error"}[10m])) > 10
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: Botly is dropping answer-analytics observations

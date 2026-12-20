@@ -1,3 +1,4 @@
+import { telemetryRegistry } from "../modules/telemetry/store.js";
 import { deliveryCache } from "../modules/delivery/cache.js";
 import { deliveryRegistry } from "../modules/delivery/metrics.js";
 import { memoryRegistry } from "../modules/memory/metrics.js";
@@ -25,6 +26,7 @@ export function runtime(
     DELIVERY_CACHE_ENABLED?: boolean;
     DELIVERY_STREAM_ENABLED?: boolean;
     DELIVERY_FALLBACK_ENABLED?: boolean;
+    RAG_ANALYTICS_ENABLED?: boolean;
   },
 ) {
   const registry = new Registry();
@@ -164,6 +166,9 @@ export function runtime(
               config.DELIVERY_STREAM_ENABLED ||
               config.DELIVERY_FALLBACK_ENABLED
                 ? await deliveryRegistry.metrics()
+                : "") +
+              (config.RAG_ANALYTICS_ENABLED
+                ? await telemetryRegistry.metrics()
                 : ""),
           );
       });

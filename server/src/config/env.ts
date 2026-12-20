@@ -1,3 +1,4 @@
+import { telemetrySettings } from "../modules/telemetry/settings.js";
 import { deliverySettings } from "../modules/delivery/settings.js";
 import { memorySettings } from "../modules/memory/settings.js";
 import { groundingSettings } from "../modules/grounding/settings.js";
@@ -19,6 +20,7 @@ const schema = z
     ...groundingSettings,
     ...memorySettings,
     ...deliverySettings,
+    ...telemetrySettings,
     NODE_ENV: z
       .enum(["production", "development", "test"])
       .default("development"),
