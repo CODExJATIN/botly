@@ -3,8 +3,14 @@ import mongoose from "mongoose";
 export type Scope = { tenantId: string; botId: string };
 export const documentFormats = ["pdf", "docx"] as const;
 export const webFormats = ["website", "sitemap"] as const;
-export type Format = "faq" | "csv" | "json" | "txt" | "md"
-  | (typeof documentFormats)[number] | (typeof webFormats)[number];
+export type Format =
+  | "faq"
+  | "csv"
+  | "json"
+  | "txt"
+  | "md"
+  | (typeof documentFormats)[number]
+  | (typeof webFormats)[number];
 export type Location = { page?: number; publicUrl?: string };
 export type State =
   | "pending"

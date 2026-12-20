@@ -15,7 +15,7 @@ import { env } from "../../config/env.js";
 import { AppError } from "../../shared/errors.js";
 import { blobStorage } from "./blob.js";
 import { admit, owned } from "./admission.js";
-import type { Format, Scope } from "./store.js";
+import { documentFormats, type Format, type Scope } from "./store.js";
 
 export const ingestionPath = "/bots/:botId";
 const blobs = () =>
@@ -32,7 +32,13 @@ export function ingestionRoutes() {
     res.locals.scope = scope;
     next();
   });
-  const extensions = new Set(["csv", "json", "txt", "md"]);
+  const extensions = new Set([
+    "csv",
+    "json",
+    "txt",
+    "md",
+    ...(env.INGESTION_DOCUMENTS_ENABLED ? documentFormats : []),
+  ]);
   const upload = multer({
     preservePath: true,
     limits: {
