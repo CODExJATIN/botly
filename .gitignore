@@ -42,3 +42,6 @@ server/benchmarks/reports/delivery-*.json
 
 # Candidate-specific extended-source benchmark evidence
 server/benchmarks/reports/documents-*.json
+
+# Candidate-specific production-readiness evidence
+server/benchmarks/reports/production-readiness.*

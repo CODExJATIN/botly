@@ -104,6 +104,8 @@ jobs:
           test -s benchmarks/reports/delivery-fallback.json
           test -s benchmarks/reports/delivery-ui.json
           test -s benchmarks/reports/documents-quality.json
+          node benchmarks/release.mjs
+          test -s benchmarks/reports/production-readiness.md
       - uses: actions/upload-artifact@v4
         if: always()
         with:
