@@ -96,6 +96,7 @@ const schema = z
         message: "requires Qdrant, queue Redis, and operator authentication",
       });
     for (const field of [
+      "INGESTION_DOCUMENTS_ENABLED",
       "INGESTION_WORKER_ENABLED",
       "INGESTION_DASHBOARD_ENABLED",
     ] as const)

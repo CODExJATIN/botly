@@ -93,6 +93,7 @@ export function chunkSections(
         embeddingInput,
         hash: digest,
         headings: section.headings,
+        ...(section.location ? { location: section.location } : {}),
       });
       if (chunks.length > max) throw new AppError("TOO_LARGE");
     }

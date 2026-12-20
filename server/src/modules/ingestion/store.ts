@@ -1,7 +1,11 @@
 import mongoose from "mongoose";
 
 export type Scope = { tenantId: string; botId: string };
-export type Format = "faq" | "csv" | "json" | "txt" | "md";
+export const documentFormats = ["pdf", "docx"] as const;
+export const webFormats = ["website", "sitemap"] as const;
+export type Format = "faq" | "csv" | "json" | "txt" | "md"
+  | (typeof documentFormats)[number] | (typeof webFormats)[number];
+export type Location = { page?: number; publicUrl?: string };
 export type State =
   | "pending"
   | "queued"
@@ -74,6 +78,7 @@ export type Chunk = Scope & {
   hash: string;
   vector?: number[];
   headings: string[];
+  location?: Location;
   format: Format;
   createdAt: Date;
 };
