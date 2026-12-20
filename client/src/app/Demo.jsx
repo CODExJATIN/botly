@@ -1,51 +1,57 @@
 "use client";
 
 import { useState } from "react";
-import { Bot, RotateCcw, Sparkle } from "lucide-react";
+import { Bot, FileText, RotateCcw } from "lucide-react";
 
 const examples = [
   [
     "Shipping",
     "When will my order arrive?",
     "Standard delivery takes 3–5 business days. We’ll email a tracking link when your order ships.",
+    "Shipping policy",
   ],
   [
     "Returns",
     "Can I return my order?",
     "Yes! You can return unused items within 30 days. Open your order email and select “Start a return”.",
+    "Returns policy",
   ],
   [
     "Gift cards",
     "Do you sell gift cards?",
     "Yes, digital gift cards start at $25. Choose a delivery date at checkout and we’ll email your gift.",
+    "Gift card FAQ",
   ],
 ];
 
 export default function Demo() {
   const [active, setActive] = useState(0);
-  const [, question, answer] = examples[active];
+  const [, question, answer, source] = examples[active];
   return (
-    <div className="demo">
-      <Sparkle className="star" size={60} strokeWidth={1.3} />
+    <section className="demo" id="sample-chat" aria-label="Sample support chat">
       <div className="chat">
         <div className="chatHead">
-          <span>
-            <Bot size={26} />
+          <span className="chatIcon">
+            <Bot size={24} aria-hidden="true" />
           </span>
           <div>
-            Shop assistant<small>Sample conversation</small>
+            Shop assistant<small>Interactive sample</small>
           </div>
           <button
             aria-label="Reset sample conversation"
             onClick={() => setActive(0)}
           >
-            <RotateCcw size={17} />
+            <RotateCcw size={17} aria-hidden="true" />
           </button>
         </div>
         <div className="thread" aria-live="polite">
-          <p>Hi there! How can I help?</p>
-          <p>{question}</p>
-          <p>{answer}</p>
+          <p className="sampleQuestion">{question}</p>
+          <div className="sampleAnswer">
+            <p>{answer}</p>
+            <span className="sampleSource">
+              <FileText size={13} aria-hidden="true" /> {source}
+            </span>
+          </div>
         </div>
         <div className="topics">
           {examples.map(([name], i) => (
@@ -59,6 +65,6 @@ export default function Demo() {
           ))}
         </div>
       </div>
-    </div>
+    </section>
   );
 }
